@@ -50,7 +50,7 @@ main.studio section{min-width:0}
 @media(max-width:1050px){main.studio{grid-template-columns:minmax(0,1fr) 290px}#rail{grid-column:1/-1;grid-row:2}#items{max-height:210px}}
 @media(max-width:760px){main.studio{display:flex;flex-direction:column}main.studio>*{width:100%}#rail{order:3}}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　13</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　14</small>
 <select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -335,7 +335,7 @@ const bolts=course.value==='bolts'
    banana_pcb_locker:'确认香蕉板已经就位，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'两侧外壳已安装。最后将电池对准电池仓。本课只练习对位，模拟上电留到整机拼装结束。',
    imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'先装入香蕉板，下一步再用锁扣固定。板体为示意。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
-   tof:'找到面板上镜头旁的测距窗口。模块外形和位置为示意。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
+   tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
  const additions=[]
@@ -557,6 +557,41 @@ function speakerModel(){
      }
    })
  }
+// The front slot measures 10.75 x 6 mm, with 4.75 mm between arc centers.
+// Use the head's coordinate frame so the window follows the panel pose.
+function fitToF(root){
+ const bezel=new T.Shape()
+ for(let end=0;end<2;end++)for(let i=0;i<=36;i++){
+   const angle=(end-.5+i/36)*Math.PI
+   const u=(end?-2.375:2.375)+2.98*Math.cos(angle)
+   const v=2.98*Math.sin(angle)
+   bezel[end||i?'lineTo':'moveTo'](u/1000,v/1000)
+ }
+ bezel.closePath()
+ const windowMesh=new T.Mesh(
+   new T.ExtrudeGeometry(bezel,{depth:.00224,bevelEnabled:false}),
+   new T.MeshStandardMaterial({color:0x101822,roughness:.3,metalness:.12}))
+ // Map the profile axes to horizontal Y, vertical Z and outward X.
+ windowMesh.quaternion.set(.5,.5,.5,.5)
+ windowMesh.position.x=-.00235
+ root.add(windowMesh)
+ const board=(w,d,h,x,z,color)=>{
+   const part=new T.Mesh(new T.BoxGeometry(w/1000,d/1000,h/1000),new T.MeshStandardMaterial({color}))
+   part.position.set(x/1000,0,z/1000)
+   root.add(part)
+ }
+ board(1.4,22,10.5,-3.05,1.4,0x23467a)
+ board(2.2,14,2.5,-4.85,-2.5,0xd7b25a)
+ root.position.set(.0135,.022407,-.0733)
+ root.rotation.y=Math.PI/2
+ root.applyMatrix4(frames.jaw_soft)
+}
+if(!course.value||motors){
+ const sensor=new T.Group()
+ fitToF(sensor)
+ sensor.userData.part='ToF 测距模块（示意）'
+ groups[motors?total:5].add(sensor)
+}
  if(kit){
    const optional=async name=>{
      try{return (await load(name+'.glb')).scene}catch(err){console.warn(name,err);return null}
@@ -595,10 +630,7 @@ function speakerModel(){
    for(const row of additions){
      const root=new T.Group()
      if(row.mesh==='tof'){
-       block(root,1.4,22,10.5,0,0,0,0x23467a)
-       block(root,3,7.5,4.5,2.2,0,.4,0x101822)
-       block(root,2.2,14,2.5,-1.6,0,-3.9,0xd7b25a)
-       root.position.set(.0616,.0224,.2476)
+       fitToF(root)
      }else if(row.mesh==='banana'){
        block(root,6.84,39.24,1.6,0,0,0,0x197464)
        for(const sign of [-1,1]){
