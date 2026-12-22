@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Microduck · 拼装工作室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef1f4;color:#202c37;font:15px system-ui,sans-serif}
+header,footer,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#192733;color:white;padding:16px 5%;font-size:18px}
+i{background:#ffbf25;color:#192733;padding:6px 9px;border-radius:10px;font:bold 17px monospace}
+small{font:12px monospace;letter-spacing:1px}header small{margin-left:auto;color:#bfd1db}
+main{display:grid;grid-template-columns:1fr 330px;max-width:1200px;margin:3vh auto;padding:0 18px;gap:18px}
+section,aside{border:1px solid #d6dee4;border-radius:20px;background:white;overflow:hidden}
+section{position:relative;background:radial-gradient(#cbd5dc 1px,transparent 1px) center/20px 20px,#f9fbfc}
+section small{position:absolute;top:18px;left:20px;color:#627480}
+canvas,svg{display:block;width:100%;height:min(78vh,760px);touch-action:none;user-select:none}
+aside{padding:24px}progress{width:100%;accent-color:#008579;height:10px}
+h2{margin:20px 0 8px}p{line-height:1.7;color:#536575;min-height:52px}
+button{border:1px solid #ccd6de;padding:10px 14px;background:white;border-radius:10px;font:inherit;cursor:pointer;color:inherit}
+button:hover{background:#eef5f8}button:disabled{opacity:.4}
+#demo{background:#ffbf25;border:0;font-weight:bold}
+ol{padding:0;list-style:none}li{padding:9px 12px;color:#788794;border-radius:9px}
+.active{background:#fff1cc;color:#7a4900;font-weight:bold}.done{color:#00786b}
+#msg{color:#00786b;font-weight:600}footer{justify-content:space-between}
+@media(max-width:760px){main{display:block;margin:10px auto;padding:0 8px}canvas,svg{height:53svh}aside{padding:14px;margin-top:8px}h2{margin:6px 0;font-size:19px}p{min-height:0;margin:6px 0}header{padding:9px}header small{display:none}section small{top:6px;left:8px}}
+</style>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　01</small><button style="color:#192733" id="switch">二维练习</button></header>
+<main>
+<section><small>正视图 · 以机器人自身区分左右</small>
+<svg viewBox="0 0 520 600" aria-label="拖动左侧零件到机器人虚线位置">
+<defs>
+<linearGradient id="shell" x2=".25" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c6d1db"/></linearGradient>
+<linearGradient id="gold" x2="0" y2="1"><stop stop-color="#ffdf56"/><stop offset="1" stop-color="#f5a000"/></linearGradient>
+<g id="hub"><circle r="15" fill="#657689"/><circle r="10" fill="#dfe8ee"/><circle r="5" fill="#344457"/><path d="M-3 0H3" stroke="white"/></g>
+</defs>
+<ellipse cx="325" cy="548" rx="142" ry="14" fill="#dce4e9"/>
+<g id="scene" fill="url(#shell)" stroke="#405368" stroke-width="2" stroke-linejoin="round"></g>
+</svg></section>
+<aside>
+<footer><b>模块拼装</b><small id="count"></small></footer>
+<progress max="7" value="0"></progress>
+<h2 id="title"></h2><p id="hint"></p>
+<nav><button id="demo">演示这一步</button><button id="undo">↶ 撤销</button></nav>
+<p id="msg" role="status"></p>
+<ol></ol>
+<footer><button id="reset">从头练习</button><small>2D · 结构示意</small></footer>
+</aside></main>
+<script>
+const flat=location.hash==='#2d'
+document.querySelector('#switch').textContent=flat?'3D 拼装':'二维练习'
+document.querySelector('#switch').onclick=()=>{location.hash=flat?'3d':'2d';location.reload()}
+if(!flat){
+ document.querySelector('section').innerHTML='<small style="pointer-events:none">拖空白处旋转 · 滚轮缩放</small><canvas></canvas>'
+ document.querySelector('nav').insertAdjacentHTML('beforeend','<button id="home">复位视角</button>')
+ document.querySelector('#title').textContent='正在加载 3D 模型…'
+ document.querySelector('#hint').textContent='需要网络和 WebGL，也可切换到二维练习。'
+ document.querySelector('nav').querySelectorAll('button').forEach(b=>b.disabled=true)
+}else{
+const $=s=>document.querySelector(s), svg=$('svg'), scene=$('#scene')
+const box=(x,y,w,h,r=8,c='url(#shell)')=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+r+'" fill="'+c+'"/>'
+const hub=(x,y)=>'<use href="#hub" x="'+x+'" y="'+y+'"/>'
+const dark='#2e3d4e', gold='url(#gold)'
+const leg=box(-20,4,40,111,5,dark)+'<path d="M-37 0 Q-37 -28 0 -28 T37 0 L24 70 Q0 107 -24 70Z"/>'+hub(0,0)+hub(0,63)
+const foot=box(-50,1,100,32,12,'#64d4c6')+box(-50,-5,100,27,10,gold)+box(-24,-23,48,41,13,gold)+hub(0,-4)
+const neck=box(-19,-47,38,96,6,dark)+box(-23,-10,46,20)+hub(0,-35)+hub(0,36)
+const base=box(-89,-44,178,96,32)+box(-70,-14,140,52,14,dark)+box(-34,-6,68,10,5,'#64d4c6')+hub(-57,29)+hub(57,29)
+const head=box(-111,-61,222,125,42,gold)+box(-111,-70,222,108,40)+box(-91,-53,182,79,30,dark)+[-45,45].map(x=>'<circle cx="'+x+'" cy="-14" r="23" fill="#101c28"/><circle cx="'+x+'" cy="-14" r="14" fill="#78ede3"/><circle cx="'+(x-4)+'" cy="-19" r="5" stroke="none" fill="white"/>').join('')+box(-36,19,72,25,12,gold)
+const steps=[
+ ['右腿',268,376,leg,'面对机器人时，它的右腿在画面左边。将上端圆轴对准机身右髋。'],
+ ['右脚',268,511,foot,'找到刚装好的右腿，将脚踝圆孔对准小腿末端，青色脚底朝下。'],
+ ['左腿',382,376,leg,'把另一条腿装到画面右边，比较两侧膝关节的高度。'],
+ ['左脚',382,511,foot,'对准左脚踝。检查两个青色脚底是否在同一水平线上。'],
+ ['颈部',325,255,neck,'将颈部下端圆轴对准机身顶部的中心位置。'],
+ ['头部',325,150,head,'黄色下缘朝下，把头部底座对准颈部上端。'],
+ ['胸前盖',325,354,box(-73,-29,146,58,18)+hub(-53,0)+hub(53,0)+box(-22,-4,44,8,4,gold),'将盖板放到机身正面，让两侧安装孔保持水平。']
+]
+$('progress').max=steps.length
+const key='microduck.lesson1.v1'
+let n=0,drag=null,timer
+try{const saved=Number(localStorage.getItem(key));if(Number.isInteger(saved)&&saved>=0&&saved<=steps.length)n=saved}catch{}
+const group=(x,y,shape,attrs='')=>'<g transform="translate('+x+' '+y+')" '+attrs+'>'+shape+'</g>'
+function render(){
+ clearTimeout(timer);drag=null
+ try{localStorage.setItem(key,n)}catch{}
+ const current=steps[n]
+ $('#count').textContent=n+' / '+steps.length
+ $('progress').value=n
+ $('#undo').disabled=!n
+ $('#demo').disabled=!current
+ $('#title').textContent=current?'安装'+current[0]:'拼装完成！'
+ $('#hint').textContent=current?current[4]:'从脚底到头部，试着说出每个模块连接的位置。'
+ $('ol').innerHTML=steps.map(([name],i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':'0'+(i+1)+'　')+name+'</li>').join('')
+ $('#msg').textContent=current?'拖动左侧零件到青色虚线框。':'全部 '+steps.length+' 个模块已就位。'
+ let art=group(325,347,base)
+ steps.forEach(([,x,y,shape],i)=>{if(i!==n)art+=group(x,y,shape,i<n?'':'opacity=".13"')})
+ if(current){
+ const [name,x,y,shape]=current
+ const [w,h,dy]=shape===leg?[90,155,43]:shape===foot?[106,65,4]:shape===head?[230,144,0]:shape===neck?[56,110,0]:[158,68,0]
+ art+=group(x,y,shape,'opacity=".38"')+group(x,y+dy,box(-w/2,-h/2,w,h,13,'#00bca515'),'id="target" stroke="#008c80" stroke-dasharray="6 5"')
+ art+=group(87,268,box(-78,-99,156,198,17,'#fff5d9')+'<text y="84" text-anchor="middle" stroke="none" fill="#725014">'+name+' · 拖动</text>','stroke="#e6c268"')
+ art+=group(87,246,shape+box(-w/2,dy-h/2,w,h,0,'transparent').replace('<rect','<rect stroke="none"'),'id="part" style="cursor:grab" transform-origin="0 0"')
+ }
+ scene.innerHTML=art
+ if(current)move(87,246,.62)
+}
+function move(x,y,s=1){$('#part').setAttribute('transform','translate('+x+' '+y+') scale('+s+')')}
+function point(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())}
+svg.onpointerdown=e=>{
+ if(drag||!e.target.closest('#part'))return
+ clearTimeout(timer)
+ const p=point(e)
+ drag={id:e.pointerId,x:(p.x-87)/.62,y:(p.y-246)/.62}
+ svg.setPointerCapture(e.pointerId)
+}
+function track(e){
+ const p=point(e),x=p.x-drag.x,y=p.y-drag.y
+ move(x,y)
+ const near=Math.hypot(x-steps[n][1],y-steps[n][2])<39
+ $('#target').setAttribute('stroke',near?'#06c749':'#008c80')
+ $('#msg').textContent=near?'已对齐，松手安装。':'向虚线框移动。'
+ return near
+}
+svg.onpointermove=e=>{if(drag?.id===e.pointerId)track(e)}
+svg.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return
+ if(track(e)){n++;render()}
+ else{render();$('#msg').textContent='还没对齐，试着让零件和半透明轮廓重合。'}
+}
+svg.onlostpointercapture=e=>{if(drag?.id===e.pointerId)render()}
+$('#undo').onclick=()=>{if(n)n--;render()}
+$('#reset').onclick=()=>{if(!n||confirm('清空本课进度？')){n=0;render()}}
+$('#demo').onclick=()=>{
+ render()
+ const [,x,y]=steps[n],start=performance.now()
+ $('#part').style.pointerEvents='none'
+ $('#msg').textContent='观察连接位置，演示后请自己试一次。'
+ function frame(){
+ const t=Math.min(1,(performance.now()-start)/850)
+ move(87+(x-87)*t,246+(y-246)*t,.62+.38*t)
+ timer=setTimeout(t<1?frame:render,t<1?16:1200)
+ }
+ frame()
+}
+render()
+}</script>
+<div style="text-align:center;padding:12px;font-size:13px">机械模型源自 Pollen Robotics Microduck · Apache-2.0　<a href="https://fanhao375.github.io/microduck-replica/wiring3d/" target="_blank" rel="noopener">fanhao375 / 3D 接线参考 ↗</a></div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.174.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.174.0/examples/jsm/"}}
+</script>
+<script type="module">
+const $=s=>document.querySelector(s)
+const status=$('#msg')
+async function start(){
+ const [T,{GLTFLoader},{OrbitControls},{MeshoptDecoder}]=await Promise.all([
+ import('three'),import('three/addons/loaders/GLTFLoader.js'),import('three/addons/controls/OrbitControls.js'),import('three/addons/libs/meshopt_decoder.module.js')])
+ const url='https://fanhao375.github.io/microduck-replica/wiring3d/model/'
+ const [model,data]=await Promise.all([new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url+'duck-mech.glb'),fetch(url+'duck.json').then(r=>r.json())])
+ const canvas=$('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+ const scene=new T.Scene(), camera=new T.PerspectiveCamera(35,1,.001,10)
+ camera.up.set(0,0,1)
+ const orbit=new OrbitControls(camera,canvas)
+ scene.add(new T.HemisphereLight(0xffffff,0xb9c7dc,2))
+ const light=new T.DirectionalLight(0xfff7ed,2.4)
+ light.position.set(3,-2,5);scene.add(light)
+ const labels=['右腿','右脚','左腿','左脚','颈部','头部','机身外壳']
+ const tips=['将右髋接到机身右侧。','将右脚踝接到右腿下端。','对照右腿，找到另一侧髋关节。','让两侧脚底处在同一高度。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','让两侧外壳包住躯干。']
+ const groups=Array.from({length:8},()=>new T.Group())
+ scene.add(...groups)
+ const order=[['bearing_roll','hip_l_2','upper_leg_right','leg_2'],['ankle_right'],['yaw2roll','hip_l','upper_leg_left','leg'],['ankle_left'],['neck','neck_pitch','yaw_roll_motion'],['jaw_soft']]
+ const pose={left_hip_roll:-.0873,left_hip_pitch:-.4579,left_knee:-.0049,left_ankle:.453,right_hip_roll:.0873,right_hip_pitch:.4579,right_knee:.0049,right_ankle:-.453,neck_pitch:.3491,head_pitch:.3491}
+ const V=T.Vector3,frames={},geometry=new Map()
+ function matrix({pos,quat:[w,x,y,z]}){
+   return new T.Matrix4().compose(new V(...pos),new T.Quaternion(x,y,z,w),new V(1,1,1))
+ }
+ for(const body of data.bodies){
+   const m=matrix(body),j=body.joint
+   if(j)m.multiply(new T.Matrix4().makeRotationAxis(new V(...j.axis),pose[j.name]||0))
+   if(body.parent)m.premultiply(frames[body.parent])
+   frames[body.name]=m
+ }
+ model.scene.traverse(o=>{if(o.isMesh)geometry.set(o.name,o.geometry)})
+ model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
+ for(const g of data.geoms){
+   const geo=geometry.get(g.mesh)
+   if(!geo)continue
+   if(!geo.attributes.normal)geo.computeVertexNormals()
+   const idx=order.findIndex(a=>a.includes(g.body))
+   const group=idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:7
+   const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
+   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
+   mesh.applyMatrix4(matrix(g).premultiply(frames[g.body]))
+   groups[group].add(mesh)
+ }
+ if(groups.some(g=>!g.children.length))throw Error('模型模块缺失')
+ const bounds=new T.Box3()
+ groups.forEach(g=>bounds.expandByObject(g))
+ const center=bounds.getCenter(new V()),height=bounds.getSize(new V()).z
+ const ghosts=groups.slice(0,7).map(g=>{
+   const copy=g.clone()
+   const mat=new T.MeshBasicMaterial({color:0x008b83,transparent:true,opacity:.24,depthWrite:false})
+   copy.children.forEach(m=>m.material=mat)
+   scene.add(copy);return copy
+ })
+ let n=0,drag=null,preview=0
+ const key='md3d-v1'
+ try{const v=Number(localStorage.getItem(key));if(Number.isInteger(v)&&v>=0&&v<=7)n=v}catch{}
+ function draw(){renderer.render(scene,camera)}
+ orbit.addEventListener('change',draw)
+ function home(){
+   const w=canvas.clientWidth,h=canvas.clientHeight
+   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
+   orbit.target.copy(center)
+   camera.position.copy(center).addScaledVector(new V(1,-.38,.23).normalize(),height*Math.max(2.25,2.2/camera.aspect))
+   orbit.update();draw()
+ }
+ function refresh(){
+   clearTimeout(preview);drag=null;orbit.enabled=true
+   groups.forEach((g,i)=>{
+     g.visible=i<=n||i===7
+     g.position.set(0,0,0)
+     if(i===n&&i<7)g.position.y=height*.41
+     if(i<7)ghosts[i].visible=i===n
+   })
+   $('#title').textContent=n===7?'拼装完成！':'安装'+labels[n]
+   $('#hint').textContent=tips[n]||'旋转模型，检查各模块的连接关系。'
+   status.textContent=n===7?'全部模块已安装。':'拖动分离的模块，贴合青色轮廓后松手。'
+   $('#count').textContent=n+' / 7'
+   $('progress').value=n
+   $('#undo').disabled=!n;$('#demo').disabled=n===7
+   $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
+   try{localStorage.setItem(key,n)}catch{}
+   draw()
+ }
+ const ray=new T.Raycaster(),plane=new T.Plane()
+ function aim(e){
+   const r=canvas.getBoundingClientRect()
+   ray.setFromCamera(new T.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),camera)
+ }
+ canvas.addEventListener('pointerdown',e=>{
+   if(n===7||drag||e.button!==0)return
+   aim(e)
+   const hit=ray.intersectObject(groups[n],true)[0]
+   if(!hit)return
+   clearTimeout(preview)
+   orbit.enabled=false;e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId)
+   plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new V()),hit.point)
+   drag={id:e.pointerId,offset:groups[n].position.clone().sub(hit.point)}
+ },true)
+ function track(e){
+   aim(e)
+   const p=groups[n].position
+   ray.ray.intersectPlane(plane,p);p.add(drag.offset)
+   const delta=p.clone().applyQuaternion(camera.quaternion.clone().invert())
+   const near=Math.hypot(delta.x,delta.y)<height*.06 && p.length()<height*.27
+   status.textContent=near?'已对齐，松手吸附。':'拖到目标轮廓，必要时先回到正面。'
+   draw();return near
+ }
+ canvas.onpointermove=e=>{if(drag?.id===e.pointerId)track(e)}
+ canvas.onpointerup=e=>{
+   if(drag?.id!==e.pointerId)return
+   const ok=track(e)
+   if(ok)n++
+   refresh();home()
+   if(!ok)status.textContent='未对齐，请对照青色轮廓再试一次。'
+ }
+ canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
+ $('#undo').onclick=()=>{if(n)n--;refresh();home()}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;refresh();home()}}
+ $('#demo').onclick=()=>{
+   refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
+   status.textContent='这是安装后的位置，稍后请自己试一次。'
+   draw();preview=setTimeout(refresh,2000)
+ }
+ $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
+ new ResizeObserver(home).observe(canvas)
+ refresh();home()
+}
+if(!flat)start().catch(e=>{
+ console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
+})
+</script></html>
