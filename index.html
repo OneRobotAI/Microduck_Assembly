@@ -52,18 +52,39 @@ main.studio section{min-width:0}
 #summary{color:#a4f1dd;font-size:14px;white-space:nowrap}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
+
+#lab.wide{width:min(96vw,1120px);padding:18px}
+#lab.wide :is(#task,#instruction,#route,#choices,#feedback){display:none}
+#wiring:not([hidden]){display:grid;grid-template-columns:1fr 260px;gap:18px;margin:16px 0}
+#wireView{position:relative;min-width:0;height:clamp(330px,62vh,660px);border-radius:14px;overflow:hidden;background:radial-gradient(#cfdae2 1px,transparent 1px) center/19px 19px,#f6f9fc}
+#wireView canvas{position:absolute;inset:0;width:100%;height:100%}
+#wireOverlay{pointer-events:none}
+#wirePanel{padding:6px}
+#wirePanel p{font-size:13px;min-height:0}
+#wireSteps{margin:12px 0}
+#wireSteps div{padding:9px;border-radius:8px;font-size:14px}
+#wireHint{background:#eaf6f4;color:#006959;padding:12px;min-height:76px;line-height:1.6;border-radius:12px;margin-bottom:12px}
+@media(max-width:720px){#wiring:not([hidden]){grid-template-columns:1fr;gap:4px}#wireSteps{display:none}#wireHint{min-height:0;margin:6px 0}#lab.wide{padding:10px}#tabs button{padding:7px}}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　28</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　29</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
-<nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button></nav>
+<nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button><button>头部外设</button><button>机身与供电</button></nav><div id="wiring" hidden>
+<div id="wireView"><canvas id="wireModel"></canvas><canvas id="wireOverlay"></canvas></div>
+<div id="wirePanel">
+<b id="wireCount"></b>
+<div id="wireSteps"></div>
+<div id="wireHint" role="status"></div>
+<button id="wireBack">撤销</button> <button id="wireHome">复位视角</button>
+<p>拖空白处旋转，滚轮缩放。端口、线色与线径均为教学示意，不模拟针脚和通电。</p>
+</div></div>
 <h2 id="task"></h2>
 <p id="instruction"></p>
 <div id="route"></div>
 <div id="choices"></div>
 <p role="status" id="feedback"></p>
-<footer><button id="again">再练一次</button><a id="ref" target="_blank" rel="noopener">查看参考资料 ↗</a></footer>
+<footer><button id="sortMode">编号排序</button><button id="again">再练一次</button><a id="ref" target="_blank" rel="noopener">查看参考资料 ↗</a></footer>
 </dialog>
 <script>
 const chains=[[10,11,12,13,14],[20,21,22,23,24],[30,31,34,32,33]]
@@ -76,10 +97,23 @@ function valid(tab,done,id){
 {
  const el=id=>document.getElementById(id)
  let tab=0,done=[]
- function lesson(i){
+ function lesson(i,sort=false){
    tab=i;done=[]
    const bolt=i===3
    Array.from(el('tabs').children).forEach((b,k)=>b.className=k===i?'active':'')
+   const lab=el('lab'),wire=!bolt&&!sort
+   lab.dataset.tab=wire?i:3
+   lab.classList.toggle('wide',wire)
+   el('wiring').hidden=!wire
+   el('sortMode').hidden=i>=3
+   el('sortMode').textContent=wire?'编号排序':'拖动接线'
+   el('sortMode').onclick=()=>lesson(i,!sort)
+   el('again').onclick=()=>wire?lab.dispatchEvent(new Event('wirereset')):lesson(i,sort)
+   if(wire){
+     el('ref').href='https://fanhao375.github.io/microduck-replica/wiring3d/'
+     lab.dispatchEvent(new Event('wirechange'))
+     return
+   }
    el('task').textContent=bolt?'四孔板 · 对角预紧':'从 HUB 开始连接舵机'
    el('instruction').textContent=bolt?'示意孔位。任选一颗螺丝点按预紧，再选对角。两对都完成后重复一轮。':'复现参考图的走线顺序。点击下一颗舵机，练习编号与关节的对应关系。'
    el('ref').href=bolt?'https://github.com/fanhao375/microduck-replica-cad':'https://fanhao375.github.io/microduck-replica/wiring3d/'
@@ -115,8 +149,7 @@ function valid(tab,done,id){
    el('feedback').textContent=bolt?'本课仅练习顺序。':'提示：先找'+joint(chains[i][0])+'。'
  }
  Array.from(el('tabs').children).forEach((b,i)=>b.onclick=()=>lesson(i))
- el('again').onclick=()=>lesson(tab)
- el('openLab').onclick=()=>el('lab').showModal()
+ el('openLab').onclick=()=>{el('lab').showModal();el('lab').dispatchEvent(new Event('wirechange'))}
  el('closeLab').onclick=()=>el('lab').close()
  lesson(0)
 }
@@ -322,17 +355,18 @@ render()
 <script type="module">
 const $=s=>document.querySelector(s)
 const status=$('#msg')
-async function start(){
+async function loadRig(bolts,hasServos){
  const [T,{GLTFLoader},{OrbitControls},{MeshoptDecoder}]=await Promise.all([
  import('three'),import('three/addons/loaders/GLTFLoader.js'),import('three/addons/controls/OrbitControls.js'),import('three/addons/libs/meshopt_decoder.module.js')])
  const url='https://fanhao375.github.io/microduck-replica/wiring3d/model/'
-const bolts=course.value==='bolts'
  const load=name=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url+name)
- const hasServos=!bolts&&!['left','right'].includes(course.value)
  const [model,data,hd]=bolts?[{scene:new T.Group()},{bodies:[],geoms:[]},null]:await Promise.all([
    load('duck-mech.glb'),fetch(url+'duck.json').then(r=>r.json()),
    hasServos?load('hd1910.glb').catch(()=>null):null
  ])
+ return {T,OrbitControls,model,data,hd,load}
+}
+function rigParts(T,model,data,hd){
  const adapter=new T.Matrix4().set(-1,0,0,0, 0,0,1,.0077, 0,1,0,.0069, 0,0,0,1)
  function servoModel(){
    const root=new T.Group(),unit=hd.scene.clone(true)
@@ -353,6 +387,231 @@ const bolts=course.value==='bolts'
    root.add(unit)
    return root
  }
+ const pose={left_hip_roll:-.0873,left_hip_pitch:-.4579,left_knee:-.0049,left_ankle:.453,right_hip_roll:.0873,right_hip_pitch:.4579,right_knee:.0049,right_ankle:-.453,neck_pitch:.3491,head_pitch:.3491}
+ const V=T.Vector3,frames={},geometry=new Map()
+ function matrix({pos,quat:[w,x,y,z]}){
+   return new T.Matrix4().compose(new V(...pos),new T.Quaternion(x,y,z,w),new V(1,1,1))
+ }
+ for(const body of data.bodies){
+   const m=matrix(body),j=body.joint
+   if(j)m.multiply(new T.Matrix4().makeRotationAxis(new V(...j.axis),pose[j.name]||0))
+   if(body.parent)m.premultiply(frames[body.parent])
+   frames[body.name]=m
+ }
+ model.scene.traverse(o=>{if(o.isMesh)geometry.set(o.name,o.geometry)})
+ model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
+ return {V,frames,geometry,matrix,servoModel}
+}
+ function motor(g){
+ const y=g.pos[1]
+ const ids={trunk_base:y>0?20:10,yaw2roll:21,bearing_roll:11,leg:24,leg_2:14,
+ upper_leg_left:22+Number(Math.abs(y)>.02),upper_leg_right:12+Number(Math.abs(y)>.02),
+ neck:y<-.03?31:30,yaw_roll_motion:32,jaw_soft:Math.abs(y)>.01?34:33}
+ return ids[g.body]
+}
+
+// Each lesson stores a prefix of its ordered connections.
+const wireRoutes=chains.map((chain,i)=>chain.map((id,k)=>[k?chain[k-1]:'HUB',id]))
+wireRoutes[2].push([33,'HAT J14'])
+wireRoutes[4]=[['HAT','主控 40P'],['ToF','HAT J5'],['摄像头','主控 CSI'],['扬声器','HAT J1']]
+wireRoutes[5]=[['IMU','HUB 背面'],['香蕉板','HUB J3'],['NP-F550','香蕉板']]
+let wireApp,wireLoading
+const lab=$('#lab')
+async function openWires(){
+ const i=Number(lab.dataset.tab)
+ if(!lab.open||i===3)return
+ $('#wireHint').textContent='正在加载三维接线模型…'
+ try{
+   wireLoading??=buildWires()
+   wireApp=await wireLoading
+   if(lab.open&&Number(lab.dataset.tab)===i)wireApp.show(i)
+ }catch(error){
+   console.error(error);wireLoading=null
+   $('#wireHint').textContent='模型加载失败，请检查网络和 WebGL 后重新打开。也可以切换到编号排序。'
+ }
+}
+for(const i of [0,1,2,4,5]){
+ try{if(Number(localStorage.getItem('md-wire-1-'+i))===wireRoutes[i].length)$('#tabs').children[i].textContent+=' ✓'}catch{}
+}
+lab.addEventListener('wirechange',openWires)
+lab.addEventListener('wirereset',()=>wireApp?.reset())
+lab.addEventListener('close',()=>wireApp?.cancel())
+if(lab.open)openWires()
+async function buildWires(){
+ const {T,OrbitControls,model,data,hd}=await loadRig(false,true)
+ const {V,frames,geometry,matrix,servoModel}=rigParts(T,model,data,hd)
+ const canvas=$('#wireModel'),overlay=$('#wireOverlay'),ctx=overlay.getContext('2d')
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.001,10)
+ camera.up.set(0,0,1)
+ const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true})
+ const orbit=new OrbitControls(camera,canvas)
+ orbit.enablePan=false
+ const light=new T.DirectionalLight(0xffffff,2)
+ light.position.set(2,-1,3)
+ scene.add(light,new T.HemisphereLight(0xffffff,0xb9cfeb,2))
+ const ports=new Map(),parts=[]
+ const ids={elec_rpi_robot_hat_pcb:'HAT',pcb__raspberry_pi_zero_2_w:'主控',m12_lens_holder:'摄像头',speaker:'扬声器',np_f970:'NP-F550'}
+ function register(obj,id){
+   scene.add(obj);parts.push([obj,id])
+   if(id)ports.set(id,new T.Box3().setFromObject(obj).getCenter(new V()))
+ }
+ for(const g of data.geoms){
+   const geo=geometry.get(g.mesh)
+   if(!geo)continue
+   const servo=g.mesh==='xl330',id=servo?motor(g):ids[g.mesh]
+   const color=servo?0xcd423a:/pcb/.test(g.mesh)?0x168370:/speaker|lens|np_f970/.test(g.mesh)?0x253342:0xaabaca
+   const obj=servo&&hd?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
+   obj.applyMatrix4(matrix(g).premultiply(frames[g.body]))
+   register(obj,id)
+ }
+ function board(id,p,w,h){
+   const obj=new T.Mesh(new T.BoxGeometry(w,.015,h),new T.MeshStandardMaterial({color:0x138676}))
+   obj.position.copy(p);register(obj,id)
+ }
+ const hub=ports.get(10).clone().lerp(ports.get(20),.5)
+ hub.z+=.024
+ board('HUB',hub,.028,.003)
+ board('IMU',new V(-.021,0,-.0147).applyMatrix4(frames.trunk_base),.003,.012)
+ board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
+ board('ToF',new V(.0135,.022407,-.0733).applyMatrix4(frames.jaw_soft),.006,.01)
+ const base=id=>typeof id==='string'?id.split(' ')[0]:id
+ const point=id=>ports.get(base(id))
+ const name=id=>typeof id==='number'?id+' '+joint(id):id
+ let tab,route,n,w,h,drag,handle,target
+ const hint=$('#wireHint'),back=$('#wireBack')
+ function cancel(){drag=null;orbit.enabled=true;canvas.style.cursor='grab'}
+ function home(){
+   if(!route||!canvas.clientWidth||!canvas.clientHeight)return
+   cancel()
+   w=canvas.clientWidth;h=canvas.clientHeight
+   const d=Math.min(devicePixelRatio,2)
+   renderer.setPixelRatio(d);renderer.setSize(w,h,false)
+   overlay.width=w*d;overlay.height=h*d;ctx.setTransform(d,0,0,d,0,0)
+   camera.aspect=w/h;camera.updateProjectionMatrix()
+   const box=new T.Box3()
+   for(const id of route.flat())box.expandByPoint(point(id))
+   const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
+   orbit.target.copy(mid)
+   camera.position.copy(mid).addScaledVector(new V(1,tab===1 ? .75 : -.75,.32).normalize(),span*2.28/Math.min(1,camera.aspect))
+   orbit.update();draw()
+ }
+ function update(){
+   cancel()
+   try{localStorage.setItem('md-wire-1-'+tab,n)}catch{}
+   const button=$('#tabs').children[tab]
+   button.textContent=button.textContent.replace(/ ✓$/,'')+(n===route.length?' ✓':'')
+   $('#wireCount').textContent=n===route.length?'✓ 已完成':('已插接 '+n+' / '+route.length)
+   back.disabled=!n
+   $('#wireSteps').replaceChildren(...route.map(([a,b],k)=>{
+     const row=document.createElement('div')
+     row.textContent=(k<n?'✓ ':k+1+'  ')+name(a)+' → '+name(b)
+     row.className=k<n?'done':k===n?'active':''
+     return row
+   }))
+   hint.textContent=route[n]?'拖动 '+name(route[n][0])+' 旁的黄色插头到 '+name(route[n][1])+' 的青色圆环，变绿后松手。':'✓ 本组接线完成。可旋转检查线路，或切换下一组。'
+   const focus=(route[n]||route.flat()).map(base),visible=route.flat().map(base)
+   for(const [obj,id] of parts)obj.traverse(m=>{
+     if(!m.isMesh)return
+     const solid=focus.includes(id)
+     for(const mat of [].concat(m.material)){
+       mat.transparent=!solid;mat.depthWrite=solid
+       mat.opacity=solid?1:id&&visible.includes(id) ? .48 : .09
+     }
+   })
+   draw()
+ }
+ function project(id){
+   const p=point(id).clone().project(camera)
+   return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
+ }
+ function circle(p,r,fill,stroke='#fff'){
+   ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI)
+   ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke()
+ }
+ function cable(a,b,color){
+   ctx.beginPath();ctx.moveTo(a.x,a.y)
+   ctx.bezierCurveTo(a.x+20,a.y+25,b.x-20,b.y+25,b.x,b.y)
+   ctx.lineCap='round'
+   for(const [size,tint] of [[6,'#243748'],[3,color]]){
+     ctx.strokeStyle=tint;ctx.lineWidth=size;ctx.stroke()
+   }
+ }
+ const near=()=>drag&&Math.hypot(drag.x-target.x,drag.y-target.y)<=25
+ function draw(){
+   if(!w||!lab.open||!canvas.clientWidth)return
+   renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
+   for(const [a,b] of route.slice(0,n)){
+     const p=project(a),q=project(b)
+     cable(p,q,tab===5?'#ff6557':tab===4?'#4cc9e8':'#ffae32')
+     circle(p,5,'#008574');circle(q,5,'#008574')
+   }
+   handle=null
+   if(!route[n])return
+   const [a,b]=route[n],src=project(a),dst=project(b)
+   // Offset the two port callouts to keep nearby sockets selectable.
+   const sign=src.x<dst.x?-1:1
+   const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
+   function endpoint(p,dir,label,color){
+     ctx.font='bold 13px sans-serif'
+     const width=ctx.measureText(label).width+18
+     const x=clamp(p.x+dir*58,width/2+8,w-width/2-8),y=clamp(p.y,54,h-51)
+     ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(x,y)
+     ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();circle(p,4,color)
+     const top=dir<0?y-45:y+20
+     ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-width/2,top,width,25,6);ctx.fill()
+     ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
+     return {x,y}
+   }
+   handle=endpoint(src,sign,name(a),'#263e53')
+   target=endpoint(dst,-sign,name(b),'#00796f')
+   const plug=drag||handle
+   cable(src,plug,'#ffbb35')
+   circle(target,19,near()?'#21c581':'#96eee7aa','#00796f')
+   circle(target,9,'#0a514e')
+   ctx.save();ctx.translate(plug.x,plug.y)
+   ctx.fillStyle='#243748';ctx.fillRect(-10,-16,20,12)
+   ctx.fillStyle=near()?'#36da90':'#ffbf26';ctx.strokeStyle='#27384a'
+   ctx.beginPath();ctx.roundRect(-16,-10,32,24,5);ctx.fill();ctx.stroke()
+   ctx.fillStyle='#263e53';for(const x of [-6,0,6])ctx.fillRect(x-1,-4,2,12)
+   ctx.restore()
+ }
+ orbit.addEventListener('change',draw)
+ new ResizeObserver(home).observe(canvas)
+ function pos(e){
+   const r=canvas.getBoundingClientRect()
+   return {x:e.clientX-r.left,y:e.clientY-r.top,id:e.pointerId}
+ }
+ canvas.addEventListener('pointerdown',e=>{
+   if(!handle||drag)return
+   const p=pos(e)
+   if(Math.hypot(p.x-handle.x,p.y-handle.y)>26)return
+   e.stopImmediatePropagation();orbit.enabled=false;drag=p
+   canvas.setPointerCapture(p.id);canvas.style.cursor='grabbing';draw()
+ },true)
+ canvas.onpointermove=e=>{
+   if(drag?.id===e.pointerId){drag=pos(e);draw()}
+ }
+ canvas.onpointerup=e=>{
+   if(drag?.id!==e.pointerId)return
+   drag=pos(e)
+   if(near()){n++;update()}
+   else{cancel();hint.textContent='没有对准，请拖到 '+name(route[n][1])+' 的青色圆环。';draw()}
+ }
+ canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId){cancel();draw()}}
+ back.onclick=()=>{if(n){n--;update()}}
+ $('#wireHome').onclick=home
+ return {cancel,show(i){
+   tab=i;route=wireRoutes[i];n=0
+   try{const saved=Number(localStorage.getItem('md-wire-1-'+i));if(Number.isInteger(saved)&&saved>=0&&saved<=route.length)n=saved}catch{}
+   home();update()
+ },reset(){n=0;update()}}
+}
+
+async function start(){
+const bolts=course.value==='bolts'
+ const hasServos=!bolts&&!['left','right'].includes(course.value)
+ const {T,OrbitControls,model,data,hd,load}=await loadRig(bolts,hasServos)
+ const {V,frames,geometry,matrix,servoModel}=rigParts(T,model,data,hd)
  const canvas=$('section canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
  renderer.setPixelRatio(Math.min(2,Math.max(1.5,devicePixelRatio)))
  const scene=new T.Scene(), camera=new T.PerspectiveCamera(35,1,.001,10)
@@ -372,13 +631,6 @@ const bolts=course.value==='bolts'
    info.textContent=hd?'HD-1910-C001 · 点击舵机看细节':'详细模型加载失败，当前为 XL330 占位件'
    $('#take').before(info)
  }
- function motor(g){
- const y=g.pos[1]
- const ids={trunk_base:y>0?20:10,yaw2roll:21,bearing_roll:11,leg:24,leg_2:14,
- upper_leg_left:22+Number(Math.abs(y)>.02),upper_leg_right:12+Number(Math.abs(y)>.02),
- neck:y<-.03?31:30,yaw_roll_motion:32,jaw_soft:Math.abs(y)>.01?34:33}
- return ids[g.body]
-}
  const motors=course.value==='motors'
  const kits={
    face:['头部与感知',['jaw_soft'],'bottom_head_shell'],
@@ -509,19 +761,6 @@ const bolts=course.value==='bolts'
  const groups=Array.from({length:total+1},()=>new T.Group())
  scene.add(...groups)
  const order=[['bearing_roll','hip_l_2','upper_leg_right'],['ankle_right'],['leg_2'],['yaw2roll','hip_l','upper_leg_left'],['ankle_left'],['leg'],['neck','neck_pitch'],['jaw_soft','yaw_roll_motion']]
- const pose={left_hip_roll:-.0873,left_hip_pitch:-.4579,left_knee:-.0049,left_ankle:.453,right_hip_roll:.0873,right_hip_pitch:.4579,right_knee:.0049,right_ankle:-.453,neck_pitch:.3491,head_pitch:.3491}
- const V=T.Vector3,frames={},geometry=new Map()
- function matrix({pos,quat:[w,x,y,z]}){
-   return new T.Matrix4().compose(new V(...pos),new T.Quaternion(x,y,z,w),new V(1,1,1))
- }
- for(const body of data.bodies){
-   const m=matrix(body),j=body.joint
-   if(j)m.multiply(new T.Matrix4().makeRotationAxis(new V(...j.axis),pose[j.name]||0))
-   if(body.parent)m.premultiply(frames[body.parent])
-   frames[body.name]=m
- }
- model.scene.traverse(o=>{if(o.isMesh)geometry.set(o.name,o.geometry)})
- model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
 // Smooth shallow bends, split sharp edges and weight by the corner angle.
 // Keep CAD vertex positions unchanged, including the pivot bores.
 function pivotNormals(source,crease=38){
