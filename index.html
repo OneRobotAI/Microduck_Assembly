@@ -23,8 +23,13 @@ ol{padding:0;list-style:none}li{padding:9px 12px;color:#788794;border-radius:9px
 .active{background:#fff1cc;color:#7a4900;font-weight:bold}.done{color:#00786b}
 #msg{color:#00786b;font-weight:600}footer{justify-content:space-between}
 @media(max-width:760px){main{display:block;margin:10px auto;padding:0 8px}canvas,svg{height:53svh}aside{padding:14px;margin-top:8px}h2{margin:6px 0;font-size:19px}p{min-height:0;margin:6px 0}header{padding:9px}header small{display:none}section small{top:6px;left:8px}}
+select{font:inherit;padding:10px;border-radius:9px;background:white;color:#192733}
+#explore{margin:12px 0;padding:12px;background:#edf6f6;border-radius:12px}
+input[type=range]{width:100%;accent-color:#008579}
+ol button{width:100%;text-align:left;padding:6px}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　01</small><button style="color:#192733" id="switch">二维练习</button></header>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　02</small>
+<select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="right">右脚零件</option><option value="left">左脚零件</option></select><button style="color:#192733" id="switch">二维练习</button></header>
 <main>
 <section><small>正视图 · 以机器人自身区分左右</small>
 <svg viewBox="0 0 520 600" aria-label="拖动左侧零件到机器人虚线位置">
@@ -46,9 +51,13 @@ ol{padding:0;list-style:none}li{padding:9px 12px;color:#788794;border-radius:9px
 <footer><button id="reset">从头练习</button><small>2D · 结构示意</small></footer>
 </aside></main>
 <script>
+const course=document.querySelector('#course')
+course.value=new URLSearchParams(location.search).get('foot')||''
+course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
 const flat=location.hash==='#2d'
 document.querySelector('#switch').textContent=flat?'3D 拼装':'二维练习'
 document.querySelector('#switch').onclick=()=>{location.hash=flat?'3d':'2d';location.reload()}
+course.hidden=flat
 if(!flat){
  document.querySelector('section').innerHTML='<small style="pointer-events:none">拖空白处旋转 · 滚轮缩放</small><canvas></canvas>'
  document.querySelector('nav').insertAdjacentHTML('beforeend','<button id="home">复位视角</button>')
@@ -163,9 +172,14 @@ async function start(){
  scene.add(new T.HemisphereLight(0xffffff,0xb9c7dc,2))
  const light=new T.DirectionalLight(0xfff7ed,2.4)
  light.position.set(3,-2,5);scene.add(light)
- const labels=['右腿','右脚','左腿','左脚','颈部','头部','机身外壳']
- const tips=['将右髋接到机身右侧。','将右脚踝接到右腿下端。','对照右腿，找到另一侧髋关节。','让两侧脚底处在同一高度。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','让两侧外壳包住躯干。']
- const groups=Array.from({length:8},()=>new T.Group())
+ const side=course.value
+ const labels=side?['踝部轴承','脚板','脚底垫']:['右腿','右脚','左腿','左脚','颈部','头部','机身外壳']
+ const tips=side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右髋接到机身右侧。','将右脚踝接到右腿下端。','对照右腿，找到另一侧髋关节。','让两侧脚底处在同一高度。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','让两侧外壳包住躯干。']
+ const total=labels.length
+ $('progress').max=total
+ $('aside b').textContent=side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
+ $('nav').insertAdjacentHTML('afterend','<div id="explore"><button id="toggle">查看爆炸图</button><div id="tools" hidden><p>展开距离 <output id="amount"></output></p><input aria-label="展开距离" id="spread" type="range" value="65" min="0" max="100"></div></div>')
+ const groups=Array.from({length:total+1},()=>new T.Group())
  scene.add(...groups)
  const order=[['bearing_roll','hip_l_2','upper_leg_right','leg_2'],['ankle_right'],['yaw2roll','hip_l','upper_leg_left','leg'],['ankle_left'],['neck','neck_pitch','yaw_roll_motion'],['jaw_soft']]
  const pose={left_hip_roll:-.0873,left_hip_pitch:-.4579,left_knee:-.0049,left_ankle:.453,right_hip_roll:.0873,right_hip_pitch:.4579,right_knee:.0049,right_ankle:-.453,neck_pitch:.3491,head_pitch:.3491}
@@ -186,48 +200,87 @@ async function start(){
    if(!geo)continue
    if(!geo.attributes.normal)geo.computeVertexNormals()
    const idx=order.findIndex(a=>a.includes(g.body))
-   const group=idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:7
+   if(side&&g.body!=="ankle_"+side)continue
+   const group=side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:7
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
    const mesh=new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
+   mesh.userData.part=g.mesh
    mesh.applyMatrix4(matrix(g).premultiply(frames[g.body]))
    groups[group].add(mesh)
  }
  if(groups.some(g=>!g.children.length))throw Error('模型模块缺失')
  const bounds=new T.Box3()
  groups.forEach(g=>bounds.expandByObject(g))
- const center=bounds.getCenter(new V()),height=bounds.getSize(new V()).z
- const ghosts=groups.slice(0,7).map(g=>{
+ const center=bounds.getCenter(new V()),height=Math.max(...bounds.getSize(new V()).toArray())
+ const directions=side?[[0,1,0],[0,0,-.42],[0,0,-.86],[0,0,0]]:[[0,-.38,0],[0,-.38,-.32],[0,.38,0],[0,.38,-.32],[0,0,.24],[0,0,.54],[0,0,0],[0,0,0]]
+ const names=[...labels,side?'踝架':'躯干']
+ let exploring=false,selected=-1
+ function spread(){
+   const fraction=Number($('#spread').value)/100
+   $('#amount').textContent=Math.round(fraction*100)+'%'
+   groups.forEach((g,i)=>{
+     g.visible=true
+     g.position.fromArray(directions[i]).multiplyScalar(height*fraction)
+     g.children.forEach(m=>{
+       if(!side&&i===6)m.position.y=m.userData.origin+(m.userData.part==='left_shell'?1:-1)*height*fraction*.72
+       m.material.emissive.set(selected===i?0x008675:0)
+     })
+     if(i<total)ghosts[i].visible=false
+   })
+   draw()
+ }
+ groups.forEach(g=>g.children.forEach(m=>m.userData.origin=m.position.y))
+ function inspect(i){
+   selected=i
+   $('#title').textContent=i<0?'爆炸视图':names[i]
+   $('#hint').textContent=i<0?'调整展开距离，点击模型或列表查看零件。':(tips[i]||'这是本课的固定基座。')
+   status.textContent=i<0?'观察模式不会改变拼装进度。':groups[i].children.length+' 个模型零件 · 再次点击取消高亮'
+   $('ol').innerHTML=names.map((l,k)=>'<li><button data-part="'+k+'" class="'+(k===i?'active':'')+'">'+l+'　× '+groups[k].children.length+'</button></li>').join('')
+   spread()
+ }
+ $('ol').onclick=e=>{if(exploring&&e.target.dataset.part!==undefined){const i=+e.target.dataset.part;inspect(i===selected?-1:i)}}
+ $('#spread').oninput=spread
+ $('#toggle').onclick=()=>{
+   exploring=!exploring
+   $('#toggle').textContent=exploring?'返回拼装':'查看爆炸图'
+   $('#tools').hidden=!exploring
+   for(const id of ['#demo','#undo','#reset'])$(id).hidden=exploring
+   refresh();home()
+ }
+ const ghosts=groups.slice(0,total).map(g=>{
    const copy=g.clone()
    const mat=new T.MeshBasicMaterial({color:0x008b83,transparent:true,opacity:.24,depthWrite:false})
    copy.children.forEach(m=>m.material=mat)
    scene.add(copy);return copy
  })
  let n=0,drag=null,preview=0
- const key='md3d-v1'
- try{const v=Number(localStorage.getItem(key));if(Number.isInteger(v)&&v>=0&&v<=7)n=v}catch{}
+ const key='md3d-v1'+side
+ try{const v=Number(localStorage.getItem(key));if(Number.isInteger(v)&&v>=0&&v<=total)n=v}catch{}
  function draw(){renderer.render(scene,camera)}
  orbit.addEventListener('change',draw)
  function home(){
    const w=canvas.clientWidth,h=canvas.clientHeight
    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
    orbit.target.copy(center)
-   camera.position.copy(center).addScaledVector(new V(1,-.38,.23).normalize(),height*Math.max(2.25,2.2/camera.aspect))
+   camera.position.copy(center).addScaledVector(new V(1,-.38,.23).normalize(),height*(exploring?2:1)*Math.max(2.3,(side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
  function refresh(){
    clearTimeout(preview);drag=null;orbit.enabled=true
+   if(exploring){inspect(-1);return}
    groups.forEach((g,i)=>{
-     g.visible=i<=n||i===7
+     g.children.forEach(m=>{m.position.y=m.userData.origin;m.material.emissive.set(0)})
+     g.visible=i<=n||i===total
      g.position.set(0,0,0)
-     if(i===n&&i<7)g.position.y=height*.41
-     if(i<7)ghosts[i].visible=i===n
+     if(i===n&&i<total)g.position.y=height*(side ? .59 : .41)
+     if(i<total)ghosts[i].visible=i===n
    })
-   $('#title').textContent=n===7?'拼装完成！':'安装'+labels[n]
+   $('#title').textContent=n===total?'拼装完成！':'安装'+labels[n]
    $('#hint').textContent=tips[n]||'旋转模型，检查各模块的连接关系。'
-   status.textContent=n===7?'全部模块已安装。':'拖动分离的模块，贴合青色轮廓后松手。'
-   $('#count').textContent=n+' / 7'
+   status.textContent=n===total?'本课全部步骤已完成。':'拖动分离的模块，贴合青色轮廓后松手。'
+   $('#count').textContent=n+' / '+total
    $('progress').value=n
-   $('#undo').disabled=!n;$('#demo').disabled=n===7
+   $('#undo').disabled=!n;$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    try{localStorage.setItem(key,n)}catch{}
    draw()
@@ -238,7 +291,8 @@ async function start(){
    ray.setFromCamera(new T.Vector2(2*(e.clientX-r.left)/r.width-1,1-2*(e.clientY-r.top)/r.height),camera)
  }
  canvas.addEventListener('pointerdown',e=>{
-   if(n===7||drag||e.button!==0)return
+   if(exploring)return
+   if(n===total||drag||e.button!==0)return
    aim(e)
    const hit=ray.intersectObject(groups[n],true)[0]
    if(!hit)return
@@ -252,10 +306,19 @@ async function start(){
    const p=groups[n].position
    ray.ray.intersectPlane(plane,p);p.add(drag.offset)
    const delta=p.clone().applyQuaternion(camera.quaternion.clone().invert())
-   const near=Math.hypot(delta.x,delta.y)<height*.06 && p.length()<height*.27
+   const near=Math.hypot(delta.x,delta.y)<height*.06 && p.length()<height*(side ? .29 : .27)
    status.textContent=near?'已对齐，松手吸附。':'拖到目标轮廓，必要时先回到正面。'
    draw();return near
  }
+ let clickStart
+ canvas.addEventListener('pointerdown',e=>{if(exploring)clickStart=[e.clientX,e.clientY]})
+ canvas.addEventListener('click',e=>{
+   if(!exploring||!clickStart||Math.hypot(e.clientX-clickStart[0],e.clientY-clickStart[1])>5)return
+   aim(e)
+   const hit=ray.intersectObjects(groups,true)[0]
+   const index=hit?groups.indexOf(hit.object.parent):-1
+   inspect(index===selected?-1:index)
+ })
  canvas.onpointermove=e=>{if(drag?.id===e.pointerId)track(e)}
  canvas.onpointerup=e=>{
    if(drag?.id!==e.pointerId)return
