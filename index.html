@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　18</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　19</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -149,15 +149,16 @@ function valid(tab,done,id){
 const course=document.querySelector('#course')
 course.value=new URLSearchParams(location.search).get('foot')||''
 course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
-function progressKey(id){return (id==='leftLeg'||id==='rightLeg')?'md3d-v2-'+id:!id?'md3d-v2-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
+function progressKey(id){return (id==='leftLeg'||id==='rightLeg')?'md3d-v3-'+id:!id?'md3d-v2-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
 function readProgress(id,total){
  const key=progressKey(id)
  try{
    const saved=localStorage.getItem(key)
    let v=Number(saved)
    if(saved===null&&(id==='leftLeg'||id==='rightLeg')){
-     const prior=Number(localStorage.getItem('md3d-v1'+id))
-     v=prior>=10?prior:0
+     const recent=localStorage.getItem('md3d-v2-'+id)
+     const prior=Number(recent??localStorage.getItem('md3d-v1'+id))
+     v=prior===11?10:recent!==null||prior>=10?prior:0
    }
    if(saved===null&&id==='collar')v=Math.min(total,Number(localStorage.getItem('md3d-v2-collar')))
    if(saved===null&&id==='body'){
@@ -409,10 +410,10 @@ const bolts=course.value==='bolts'
    records.splice(records.indexOf(base),1)
    function rank(g){
      if(legLesson){
-       if(g.mesh==='xl330')return ({2:0,3:1,1:8,4:course.value==='rightLeg'?10:11})[motor(g)%10]
+       if(g.mesh==='xl330')return ({2:0,3:1,1:8,4:10})[motor(g)%10]
        if(g.mesh.startsWith('upper_leg_'))return 2
        if(g.mesh.startsWith('seeed_bearing'))return g.body.startsWith('upper_leg_')?3:g.body.startsWith('hip_l')?4:7
-       return ({hip_l:5,bearing_roll:6,yaw2roll:9,leg:course.value==='rightLeg'?11:10})[g.mesh]
+       return ({hip_l:5,bearing_roll:6,yaw2roll:9,leg:11})[g.mesh]
      }
      if(course.value!=='face')return priority.indexOf(g.mesh)
      const index=headOrder.indexOf(g.mesh==='xl330'?'servo'+motor(g):g.mesh)
@@ -441,6 +442,11 @@ const bolts=course.value==='bolts'
    const hip=motor(steps3[0]),knee=motor(steps3[1])
    tips[0]='以双圆孔 CNC 大腿加强板为基件，将 '+hip+' 号髋俯仰舵机对准髋端圆孔并固定。'
    tips[1]='把 '+knee+' 号膝舵机固定到同一块 CNC 板的另一端，检查两个圆孔与舵盘是否对齐。'
+   const ankle=motor(steps3[10])
+   labels[10]='小腿预装 · '+ankle+' 号踝舵机'
+   labels[11]='小腿总成与大腿连接'
+   tips[10]='先把 '+ankle+' 号踝舵机固定到小腿打印件上。大腿暂时隐藏，下一步再连接。'
+   tips[11]='拖动已固定在一起的打印件和踝舵机，将小腿上端对准大腿的 '+knee+' 号膝舵机。'
    tips[2]='两颗舵机已经固定到 CNC 板上。对准轮廓，装上大腿外侧件。'
  }
  const total=labels.length
@@ -547,7 +553,7 @@ function speakerModel(){
  return root
 }
  // Both neck plates share a mesh. Keep the normals at the rims separate from the flats.
- const creasedParts=new Set(['jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil',
+ const creasedParts=new Set(['leg','jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil',
    'neck','neck_pitch','yaw_roll_motion','upper_leg_rigidity_plate','upper_leg_left','upper_leg_right'])
  const finishedGeometry=new Map()
  for(const g of data.geoms){
@@ -737,7 +743,7 @@ if(!course.value||motors){
  groups.forEach(g=>bounds.expandByObject(g))
  const center=bounds.getCenter(new V()),height=Math.max(...bounds.getSize(new V()).toArray())
  const directions=kit?[...steps3.map((_,i)=>{const a=i*2*Math.PI/total;return [.1*Math.sin(2*a),.65*Math.cos(a),.65*Math.sin(a)]}),[0,0,0]]:bolts?[[0,0,.52],[0,0,.52],[0,0,.52],[0,0,.52],[0,0,0]]:motors?[...ids.map((id,i)=>[0,id<20?-.5:id<30 ? .5:(i-12)*.2,id<30 ? .14*(2-id%10):.38]),[0,0,0]]:side?[[0,1,0],[0,0,-.42],[0,0,-.86],[0,0,0]]:[[0,-.38,0],[0,-.38,-.32],[0,.38,0],[0,.38,-.32],[0,0,.24],[0,0,.54],[0,0,0],[-.4,0,.12],[0,0,0]]
- const names=[...labels,kit?label(records[total]):bolts?'练习板':motors?'机身参考':side?'踝架':'躯干']
+ const names=[...(legLesson?steps3.map(label):labels),kit?label(records[total]):bolts?'练习板':motors?'机身参考':side?'踝架':'躯干']
  let exploring=false,selected=-1
  const inventory=$('#inventory')
  inventory.add(new Option('零件库 · 显示全部',''))
@@ -902,9 +908,23 @@ if(!course.value||motors){
    const axis=new V(0,0,-1).transformDirection(frames[steps3[0].body])
    return axis.add(new V(.48,0,.18)).normalize()
  }
+ function preparingShin(){return legLesson&&!exploring&&n===10}
+ function attachingShin(){return legLesson&&!exploring&&n===11}
+ function syncShin(){
+   if(attachingShin())groups[10].position.copy(groups[11].position)
+ }
  function home(){
    const w=canvas.clientWidth,h=canvas.clientHeight
    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
+   if(preparingShin()){
+     const box=new T.Box3().setFromObject(groups[11]).expandByObject(ghosts[10])
+     const target=box.getCenter(new V())
+     const axis=legView()
+     const size=Math.max(...box.getSize(new V()).toArray())
+     orbit.target.copy(target)
+     camera.position.copy(target).addScaledVector(axis,size*Math.max(2.3,4/camera.aspect))
+     orbit.update();draw();return
+   }
    orbit.target.copy(center)
    camera.position.copy(center).addScaledVector((legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
@@ -920,11 +940,16 @@ if(!course.value||motors){
    list()
    groups.forEach((g,i)=>{
      g.children.forEach(m=>{m.visible=true;m.position.y=m.userData.origin;stylePart(m,false,motors&&i===total)})
-     g.visible=i<=n||i===total
+     g.visible=preparingShin()?i===10||i===11:i<=n||i===total
      g.position.set(0,0,0)
      if(i===n&&i<total){
        if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
-       else if(kit){
+       else if(preparingShin()){
+         const fixed=new T.Box3().setFromObject(ghosts[11]).expandByObject(ghosts[10])
+         const width=Math.max(...fixed.getSize(new V()).toArray())
+         g.position.copy(fixed.getCenter(new V())).sub(new T.Box3().setFromObject(g).getCenter(new V()))
+         g.position.addScaledVector(new V().crossVectors(camera.up,legView()).normalize(),width*.65)
+       }else if(kit){
          const mid=new T.Box3().setFromObject(g).getCenter(new V())
          g.position.copy(center).sub(mid)
          if(legLesson&&n<2)g.position.addScaledVector(new V().crossVectors(camera.up,legView()).normalize(),height*.58)
@@ -932,10 +957,11 @@ if(!course.value||motors){
        }else g.position.y=height*(side ? .59 : .41)
      }
      if(i<total){
-       ghosts[i].visible=i===n
-       if(i===n)ghosts[i].traverse(m=>{if(m.isMesh)m.material.color.set(0x008b83)})
+       ghosts[i].visible=i===n||(attachingShin()&&i===10)
+       if(ghosts[i].visible)ghosts[i].traverse(m=>{if(m.isMesh)m.material.color.set(0x008b83)})
      }
    })
+   syncShin()
    $('#title').textContent=n===total?'拼装完成！':'安装'+labels[n]
    $('#hint').textContent=tips[n]||'旋转模型，检查各模块的连接关系。'
    status.textContent=n===total?'本课全部步骤已完成。':'拖动分离的模块，贴合青色轮廓后松手。'
@@ -962,7 +988,7 @@ if(!course.value||motors){
    if(exploring)return
    if(n===total||drag||e.button!==0)return
    aim(e)
-   const hit=ray.intersectObject(groups[n],true)[0]
+   const hit=ray.intersectObjects(attachingShin()?[groups[10],groups[11]]:[groups[n]],true)[0]
    if(!hit)return
    clearTimeout(preview)
    orbit.enabled=false;e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId)
@@ -977,12 +1003,13 @@ if(!course.value||motors){
    if(drag.x!==undefined&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<3)return false
    if(!ray.ray.intersectPlane(plane,p))return false
    p.add(drag.offset)
+   syncShin()
    
    const delta=p.clone().applyQuaternion(camera.quaternion.clone().invert())
    const rect=canvas.getBoundingClientRect()
    const inside=e.clientX>=rect.left&&e.clientX<=rect.right&&e.clientY>=rect.top&&e.clientY<=rect.bottom
    const near=inside&&Math.hypot(delta.x,delta.y)<height*(motors||kit ? .032 : .06)
-   ghosts[n].traverse(m=>{if(m.isMesh)m.material.color.set(near?0x36c95c:0x008b83)})
+   for(const target of attachingShin()?[ghosts[10],ghosts[11]]:[ghosts[n]])target.traverse(m=>{if(m.isMesh)m.material.color.set(near?0x36c95c:0x008b83)})
    status.textContent=near?'已对齐，松手吸附。':'拖到青色轮廓，变绿后松手。'
    draw();return near
  }
@@ -1004,7 +1031,9 @@ if(!course.value||motors){
    if(exploring||drag||n===total||e.button!==0)return
    clearTimeout(preview)
    canvas.setPointerCapture(e.pointerId)
-   const target=new T.Box3().setFromObject(ghosts[n]).getCenter(new V())
+   const box=new T.Box3().setFromObject(ghosts[n])
+   if(attachingShin())box.expandByObject(ghosts[10])
+   const target=box.getCenter(new V())
    plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new V()),target)
    drag={id:e.pointerId,offset:target.negate()}
    orbit.enabled=false
@@ -1023,6 +1052,7 @@ if(!course.value||motors){
  $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
+   syncShin();if(attachingShin())ghosts[10].visible=false
    status.textContent='这是安装后的位置，稍后请自己试一次。'
    draw();preview=setTimeout(refresh,2000)
  }
