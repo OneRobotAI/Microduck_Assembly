@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　15</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　16</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -377,9 +377,9 @@ const bolts=course.value==='bolts'
    face_part:'对齐面板，为摄像头和 ToF 留出窗口。',
    noenoeil:'对准镜头外圈，单独装上圆形外盖。',
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
-   banana_pcb_locker:'确认香蕉板已经就位，再将锁扣对准板上方的固定位置。',
+   banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'两侧外壳已安装。最后将电池对准电池仓。本课只练习对位，模拟上电留到整机拼装结束。',
-   imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'先装入香蕉板，下一步再用锁扣固定。板体为示意。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
+   imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
@@ -680,7 +680,11 @@ if(!course.value||motors){
        block(root,6.84,39.24,1.6,0,0,0,0x197464)
        for(const sign of [-1,1]){
          const post=new T.Mesh(new T.CylinderGeometry(.0016,.0016,.0115,24),new T.MeshStandardMaterial({color:0xc58e47}))
-         post.rotation.x=Math.PI/2;post.position.set(0,sign*.0169,-.00655);root.add(post)
+         post.rotation.x=Math.PI/2;post.position.set(0,sign*.0169,-.00655)
+         post.userData.pole=sign<0?'+':'-'
+         const sleeve=new T.Mesh(new T.CylinderGeometry(.00172,.00172,.0023,24),new T.MeshStandardMaterial({color:sign<0?0xd52437:0x182432}))
+         sleeve.position.y=.0046
+         post.add(sleeve);root.add(post)
        }
        root.position.set(-.0304,0,.035).applyMatrix4(frames.trunk_base)
      }else if(row.mesh==='hub'){
@@ -821,7 +825,55 @@ if(!course.value||motors){
  let n=0,drag=null,preview=0
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
- function draw(){renderer.render(scene,camera)}
+ // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
+ const polarityLayer=course.value==='body'?document.createElement('canvas'):null
+ if(polarityLayer){
+   polarityLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
+   polarityLayer.setAttribute('aria-label','香蕉板铜柱极性，红色加号为正极，深色减号为负极')
+   canvas.after(polarityLayer)
+ }
+ function drawPolarity(){
+   if(!polarityLayer)return
+   const w=canvas.clientWidth,h=canvas.clientHeight,r=renderer.getPixelRatio()
+   const ctx=polarityLayer.getContext('2d')
+   if(polarityLayer.width!==canvas.width||polarityLayer.height!==canvas.height){
+     polarityLayer.width=canvas.width;polarityLayer.height=canvas.height
+   }
+   ctx.setTransform(r,0,0,r,0,0)
+   ctx.clearRect(0,0,w,h)
+   const group=groups[records.findIndex(g=>g.mesh==='banana')]
+   const board=group.children[0]
+   if(!group.visible||!board.visible||detail||(!exploring&&n===total))return
+   if(exploring&&inventory.value&&inventory.value!==partName(board))return
+   const points=board.children.filter(m=>m.userData.pole).map(m=>{
+     const p=m.localToWorld(new V(0,.0046,0)).project(camera)
+     return {x:w*(1+p.x)/2,y:h*(1-p.y)/2,z:p.z,positive:m.userData.pole==='+'}
+   })
+   if(points.length!==2)return
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 13px system-ui'
+   const [a,b]=points
+   const dx=a.x-b.x,dy=a.y-b.y,d=Math.hypot(dx,dy)
+   if(d<10){
+     ctx.fillStyle='#213345';ctx.fillText('旋转视角查看铜柱极性',w/2,h-24)
+     return
+   }
+   points.forEach(({x,y,z,positive},i)=>{
+     if(z< -1||z>1||x<0||y<0||x>w||y>h)return
+     const color=positive?'#c62832':'#182432'
+     const dir=i===0?1:-1
+     const horizontal=Math.abs(dx)>=Math.abs(dy)
+     const tx=Math.max(36,Math.min(w-36,x+(horizontal?dir*Math.sign(dx)*48:28)))
+     const ty=Math.max(18,Math.min(h-18,y+(horizontal?(y<52?40:-38):dir*Math.sign(dy)*42)))
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty)
+     ctx.strokeStyle='white';ctx.lineWidth=4;ctx.stroke()
+     ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
+     ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()
+     ctx.strokeStyle='white';ctx.lineWidth=1.5;ctx.stroke()
+     ctx.beginPath();ctx.roundRect(tx-32,ty-13,64,26,8);ctx.fill();ctx.stroke()
+     ctx.fillStyle='white';ctx.fillText(positive?'+ 正极':'− 负极',tx,ty)
+   })
+ }
+ function draw(){renderer.render(scene,camera);drawPolarity()}
  orbit.addEventListener('change',draw)
  function home(){
    const w=canvas.clientWidth,h=canvas.clientHeight
