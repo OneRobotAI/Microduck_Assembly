@@ -6,9 +6,10 @@
 
 - 整机拼装分七步，覆盖左右腿、双脚、颈部、头部和机身外壳。
 - 顶部选择「右脚零件」或「左脚零件」，以踝架为基座练习轴承、脚板和脚底垫的对位。
-- 「舵机定位」按参考图中的 ID 练习放置 15 个舵机占位模型。四门 3D 课程各自保存进度。
+- 「舵机定位」按参考图中的 ID 练习放置 15 个舵机。优先加载 HD-1910，失败时会标注 XL330 占位件。
+- 「螺丝对位」用三维示意板练习对角放置四颗内六角螺丝，孔号按初始视角从左到右、从上到下排列。五门 3D 课程各自保存进度。
 - 「接线与螺丝」提供三条舵机链路排序和四孔板对角预紧练习。无需加载 3D 模型，关闭弹窗可继续当前拼装。
-- 爆炸图的零件库按模型名称或舵机编号筛选，数量为本课模型中的实例数，不能作为采购清单。
+- 工作台左侧按零件名或舵机编号搜索，点击条目进入爆炸图并高亮同名件。窄屏下零件库移至下方，数量为本课模型中的实例数，不能作为采购清单。
 - 点击「查看爆炸图」，拖动滑块改变展开距离。点模型或列表高亮对应模块，再次点选取消。点击「返回拼装」回到原步骤。展开方向仅帮助辨识结构。
 
 ## 练习方法
@@ -26,5 +27,5 @@
 
 - [CAD 项目装配说明](https://github.com/fanhao375/microduck-replica-cad) 提供了对角分步预紧的原则。
 
-- 运行时从 [fanhao375 的接线图](https://fanhao375.github.io/microduck-replica/wiring3d/) 加载 duck-mech.glb 和 duck.json。[来源说明](https://github.com/fanhao375/microduck-replica/tree/main/docs/wiring3d) 标注机械模型来自 Pollen Robotics Microduck（Apache-2.0）。保留仿真模型中的舵机和电路板占位件。
+- 运行时从 [fanhao375 的接线图](https://fanhao375.github.io/microduck-replica/wiring3d/) 加载 duck-mech.glb 和 duck.json。[来源说明](https://github.com/fanhao375/microduck-replica/tree/main/docs/wiring3d) 标注机械模型来自 Pollen Robotics Microduck（Apache-2.0）。整机课保留仿真模型中的舵机和电路板占位件。舵机定位课额外加载参考站的 hd1910.glb（飞特 HD-1910-C001 STEP 转换），按参考站的坐标变换对齐输出轴，仅供观察。
 - Three.js r174（MIT）及其加载器通过 jsDelivr 加载。外部资源不可用时请使用二维练习。
