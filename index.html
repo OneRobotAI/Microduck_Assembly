@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　21</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　22</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -501,10 +501,10 @@ const bolts=course.value==='bolts'
  model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
 // Smooth shallow bends, split sharp edges and weight by the corner angle.
 // Keep CAD vertex positions unchanged, including the pivot bores.
-function pivotNormals(source){
+function pivotNormals(source,crease=38){
  const geo=source.index?source.toNonIndexed():source.clone()
  const p=geo.getAttribute('position'),out=new Float32Array(p.count*3)
- const buckets=new Map(),corners=[],valid=[],limit=Math.cos(38*Math.PI/180)
+ const buckets=new Map(),corners=[],valid=[],limit=Math.cos(crease*Math.PI/180)
  const point=i=>[p.getX(i),p.getY(i),p.getZ(i)]
  const sub=(a,b)=>a.map((v,k)=>v-b[k])
  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
@@ -576,7 +576,9 @@ function speakerModel(){
  return root
 }
  // Both neck plates share a mesh. Keep the normals at the rims separate from the flats.
- const creasedParts=new Set(['leg','jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil',
+ // Keep the shallow chamfers around the ankle holes separate from the side walls.
+ const footParts=new Set(['ankle_left','ankle_right','foot_left','foot_right','sole_left','sole_right'])
+ const creasedParts=new Set([...footParts,'leg','jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil',
    'neck','neck_pitch','yaw_roll_motion','upper_leg_rigidity_plate','upper_leg_left','upper_leg_right'])
  const finishedGeometry=new Map()
  for(const g of data.geoms){
@@ -589,7 +591,7 @@ function speakerModel(){
    const group=kit?records.indexOf(item):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?5:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:g.mesh==='np_f970'?7:total
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
    if(creasedParts.has(g.mesh)){
-     if(!finishedGeometry.has(g.mesh))finishedGeometry.set(g.mesh,pivotNormals(geo))
+     if(!finishedGeometry.has(g.mesh))finishedGeometry.set(g.mesh,pivotNormals(geo,footParts.has(g.mesh)?28:38))
      geo=finishedGeometry.get(g.mesh)
    }else if(!geo.attributes.normal)geo.computeVertexNormals()
    const mesh=g.mesh==='speaker'?speakerModel():hd&&g.mesh==="xl330"?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
