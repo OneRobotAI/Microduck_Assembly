@@ -66,7 +66,7 @@ main.studio section{min-width:0}
 #wireHint{background:#eaf6f4;color:#006959;padding:12px;min-height:76px;line-height:1.6;border-radius:12px;margin-bottom:12px}
 @media(max-width:720px){#wiring:not([hidden]){grid-template-columns:1fr;gap:4px}#wireSteps{display:none}#wireHint{min-height:0;margin:6px 0}#lab.wide{padding:10px}#tabs button{padding:7px}}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　29</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　30</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -400,7 +400,7 @@ function rigParts(T,model,data,hd){
  }
  model.scene.traverse(o=>{if(o.isMesh)geometry.set(o.name,o.geometry)})
  model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
- return {V,frames,geometry,matrix,servoModel}
+ return {V,frames,geometry,matrix,servoModel,adapter}
 }
  function motor(g){
  const y=g.pos[1]
@@ -439,7 +439,7 @@ lab.addEventListener('close',()=>wireApp?.cancel())
 if(lab.open)openWires()
 async function buildWires(){
  const {T,OrbitControls,model,data,hd}=await loadRig(false,true)
- const {V,frames,geometry,matrix,servoModel}=rigParts(T,model,data,hd)
+ const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
  const canvas=$('#wireModel'),overlay=$('#wireOverlay'),ctx=overlay.getContext('2d')
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.001,10)
  camera.up.set(0,0,1)
@@ -449,6 +449,18 @@ async function buildWires(){
  const light=new T.DirectionalLight(0xffffff,2)
  light.position.set(2,-1,3)
  scene.add(light,new T.HemisphereLight(0xffffff,0xb9cfeb,2))
+ // Socket centers in HD-1910 coordinates (metres), from the wiring3d reference.
+ const sockets=new Map(),origins=new Map()
+ function socket(p,normal){
+   return {p,normal,tail:p.clone().addScaledVector(normal,.009)}
+ }
+ function servoSockets(id,frame){
+   origins.set(id,new V().applyMatrix4(frame))
+   const hdFrame=frame.clone().multiply(adapter)
+   const normal=new V(0,0,-1).transformDirection(hdFrame)
+   sockets.set(id,[-.0066,.0066].map(x=>socket(
+     new V(x,-.009,-.0205).applyMatrix4(hdFrame),normal)))
+ }
  const ports=new Map(),parts=[]
  const ids={elec_rpi_robot_hat_pcb:'HAT',pcb__raspberry_pi_zero_2_w:'主控',m12_lens_holder:'摄像头',speaker:'扬声器',np_f970:'NP-F550'}
  function register(obj,id){
@@ -461,19 +473,52 @@ async function buildWires(){
    const servo=g.mesh==='xl330',id=servo?motor(g):ids[g.mesh]
    const color=servo?0xcd423a:/pcb/.test(g.mesh)?0x168370:/speaker|lens|np_f970/.test(g.mesh)?0x253342:0xaabaca
    const obj=servo&&hd?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
-   obj.applyMatrix4(matrix(g).premultiply(frames[g.body]))
+   const frame=matrix(g).premultiply(frames[g.body])
+   obj.applyMatrix4(frame)
+   if(servo)servoSockets(id,frame)
    register(obj,id)
  }
  function board(id,p,w,h){
-   const obj=new T.Mesh(new T.BoxGeometry(w,.015,h),new T.MeshStandardMaterial({color:0x138676}))
+   const obj=new T.Mesh(new T.BoxGeometry(w,id==='HUB' ? .02251 : .015,h),new T.MeshStandardMaterial({color:0x138676}))
    obj.position.copy(p);register(obj,id)
  }
- const hub=ports.get(10).clone().lerp(ports.get(20),.5)
- hub.z+=.024
- board('HUB',hub,.028,.003)
+ const hub=origins.get(10).clone().lerp(origins.get(20),.5)
+ const hips=new T.Box3()
+ for(const [obj,id] of parts)if(id===10||id===20)hips.expandByObject(obj)
+ hub.z=hips.max.z+.0072
+ board('HUB',hub,.02842,.0016)
  board('IMU',new V(-.021,0,-.0147).applyMatrix4(frames.trunk_base),.003,.012)
  board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
  board('ToF',new V(.0135,.022407,-.0733).applyMatrix4(frames.jaw_soft),.006,.01)
+ const hubSockets=[[9.4,-4.2,-1],[9.4,4,-1],[-1.5,3,1]].map(([x,y,z])=>
+   socket(hub.clone().add(new V(x,y,7.4*z).multiplyScalar(.001)),new V(0,0,z)))
+ const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
+ const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+ const j14=socket(new V(.0041-.029,-.0149+.0115,.0067+.004).applyMatrix4(hatFrame),new V(0,0,1).transformDirection(hatFrame))
+ function addHousing(port,w,h,d){
+   const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0xf8f4eb}))
+   obj.position.copy(port.p).addScaledVector(port.normal,-d/2)
+   obj.quaternion.setFromUnitVectors(new V(0,0,1),port.normal)
+   scene.add(obj)
+ }
+ hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066))
+ addHousing(j14,.006,.004,.005)
+ if(!hd)for(const pair of sockets.values())for(const port of pair)addHousing(port,.0042,.007,.003)
+ // Assign both sockets once per servo so consecutive leads never share a plug.
+ const leads=chains.map((chain,index)=>{
+   const edges=[]
+   let source=hubSockets[index]
+   for(const [k,id] of chain.entries()){
+     const [a,b]=sockets.get(id)
+     const next=origins.get(chain[k+1])||(index===2?j14.p:null)
+     const cost=(input,output)=>source.p.distanceTo(input.p)+(next?output.p.distanceTo(next):0)
+     const swap=(cost(a,b)>cost(b,a))!==(id===10||id===20)
+     edges.push([source,swap?b:a])
+     source=swap?a:b
+   }
+   if(index===2)edges.push([source,j14])
+   return edges
+ })
  const base=id=>typeof id==='string'?id.split(' ')[0]:id
  const point=id=>ports.get(base(id))
  const name=id=>typeof id==='number'?id+' '+joint(id):id
@@ -489,10 +534,16 @@ async function buildWires(){
    overlay.width=w*d;overlay.height=h*d;ctx.setTransform(d,0,0,d,0,0)
    camera.aspect=w/h;camera.updateProjectionMatrix()
    const box=new T.Box3()
-   for(const id of route.flat())box.expandByPoint(point(id))
+   if(leads[tab]&&route[n]){
+     for(const port of leads[tab][n])box.expandByPoint(port.p)
+     for(const id of route[n])box.expandByPoint(point(id))
+   }else for(const id of route.flat())box.expandByPoint(point(id))
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
-   camera.position.copy(mid).addScaledVector(new V(1,tab===1 ? .75 : -.75,.32).normalize(),span*2.28/Math.min(1,camera.aspect))
+   const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
+   const socketView=leads[tab]?.[n]?.[1]
+   if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
+   camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
  }
  function update(){
@@ -518,11 +569,17 @@ async function buildWires(){
        mat.opacity=solid?1:id&&visible.includes(id) ? .48 : .09
      }
    })
-   draw()
+   home()
  }
- function project(id){
-   const p=point(id).clone().project(camera)
+ function screen(v){
+   const p=v.clone().project(camera)
    return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
+ }
+ function terminal(port){
+   return {...screen(port.p),tail:screen(port.tail)}
+ }
+ function ends(k){
+   return leads[tab]?leads[tab][k].map(terminal):route[k].map(id=>screen(point(id)))
  }
  function circle(p,r,fill,stroke='#fff'){
    ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI)
@@ -530,24 +587,29 @@ async function buildWires(){
  }
  function cable(a,b,color){
    ctx.beginPath();ctx.moveTo(a.x,a.y)
-   ctx.bezierCurveTo(a.x+20,a.y+25,b.x-20,b.y+25,b.x,b.y)
+   if(a.tail){
+     const t=b.tail||b
+     ctx.lineTo(a.tail.x,a.tail.y)
+     ctx.quadraticCurveTo((a.tail.x+t.x)/2+8,(a.tail.y+t.y)/2+15,t.x,t.y)
+     ctx.lineTo(b.x,b.y)
+   }else ctx.bezierCurveTo(a.x+20,a.y+25,b.x-20,b.y+25,b.x,b.y)
    ctx.lineCap='round'
    for(const [size,tint] of [[6,'#243748'],[3,color]]){
      ctx.strokeStyle=tint;ctx.lineWidth=size;ctx.stroke()
    }
  }
- const near=()=>drag&&Math.hypot(drag.x-target.x,drag.y-target.y)<=25
+ const near=()=>drag&&Math.hypot(drag.x-target.x,drag.y-target.y)<=(target.tail?17:25)
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
    renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
-   for(const [a,b] of route.slice(0,n)){
-     const p=project(a),q=project(b)
+   for(let k=0;k<n;k++){
+     const [p,q]=ends(k)
      cable(p,q,tab===5?'#ff6557':tab===4?'#4cc9e8':'#ffae32')
      circle(p,5,'#008574');circle(q,5,'#008574')
    }
    handle=null
    if(!route[n])return
-   const [a,b]=route[n],src=project(a),dst=project(b)
+   const [a,b]=route[n],[src,dst]=ends(n)
    // Offset the two port callouts to keep nearby sockets selectable.
    const sign=src.x<dst.x?-1:1
    const clamp=(v,min,max)=>Math.max(min,Math.min(max,v))
@@ -562,12 +624,15 @@ async function buildWires(){
      ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
      return {x,y}
    }
-   handle=endpoint(src,sign,name(a),'#263e53')
-   target=endpoint(dst,-sign,name(b),'#00796f')
-   const plug=drag||handle
+   handle=endpoint(src,sign,name(a)+(typeof a==='number'?' · 出':''),'#263e53')
+   const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
+   target=dst.tail?dst:callout
+   if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
+     handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
+   const plug=near()?target:drag||handle
    cable(src,plug,'#ffbb35')
-   circle(target,19,near()?'#21c581':'#96eee7aa','#00796f')
-   circle(target,9,'#0a514e')
+   circle(target,dst.tail?14:19,near()?'#21c581':'#96eee7aa','#00796f')
+   circle(target,dst.tail?5:9,'#0a514e')
    ctx.save();ctx.translate(plug.x,plug.y)
    ctx.fillStyle='#243748';ctx.fillRect(-10,-16,20,12)
    ctx.fillStyle=near()?'#36da90':'#ffbf26';ctx.strokeStyle='#27384a'
@@ -603,7 +668,7 @@ async function buildWires(){
  return {cancel,show(i){
    tab=i;route=wireRoutes[i];n=0
    try{const saved=Number(localStorage.getItem('md-wire-1-'+i));if(Number.isInteger(saved)&&saved>=0&&saved<=route.length)n=saved}catch{}
-   home();update()
+   update()
  },reset(){n=0;update()}}
 }
 
