@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　26</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　27</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -1139,6 +1139,17 @@ if(!course.value||motors){
    for(let i=first;i<last;i++)box.expandByObject(ghosts[i])
    return box
  }
+ // Measure only the support, installed pieces and current target in assembly coordinates.
+ function stageBox(){
+   const [first,last]=moduleRange()
+   const box=new T.Box3().setFromObject(ghosts[last])
+   for(let i=first;i<=n;i++)box.expandByObject(ghosts[i])
+   return box
+ }
+ function spanAlong(box,axis){
+   const s=box.getSize(new V())
+   return s.x*Math.abs(axis.x)+s.y*Math.abs(axis.y)+s.z*Math.abs(axis.z)
+ }
  function syncModule(){
    if(n===total)return
    for(const piece of moving(groups))piece.position.copy(groups[n].position)
@@ -1147,12 +1158,15 @@ if(!course.value||motors){
    const w=canvas.clientWidth,h=canvas.clientHeight
    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
    if(isolated()){
-     const box=moduleBox()
+     const box=stageBox().expandByObject(groups[n])
      const target=box.getCenter(new V())
      const axis=legView()
-     const size=Math.max(...box.getSize(new V()).toArray())
+     const right=new V().crossVectors(camera.up,axis).normalize()
+     const up=new V().crossVectors(axis,right)
+     const span=Math.max(spanAlong(box,up),spanAlong(box,right)/camera.aspect)
+     const distance=.5*spanAlong(box,axis)+.64*span/Math.tan(camera.fov*Math.PI/360)
      orbit.target.copy(target)
-     camera.position.copy(target).addScaledVector(axis,size*Math.max(2.3,4/camera.aspect))
+     camera.position.copy(target).addScaledVector(axis,distance)
      orbit.update();draw();return
    }
    orbit.target.copy(center)
@@ -1177,10 +1191,13 @@ if(!course.value||motors){
      if(i===n&&i<total){
        if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
        else if(isolated()){
-         const fixed=moduleBox()
-         const width=Math.max(...fixed.getSize(new V()).toArray())
-         g.position.copy(fixed.getCenter(new V())).sub(new T.Box3().setFromObject(g).getCenter(new V()))
-         g.position.addScaledVector(new V().crossVectors(camera.up,legView()).normalize(),width*.65)
+         const fixed=stageBox()
+         const part=new T.Box3().setFromObject(ghosts[n])
+         const right=new V().crossVectors(camera.up,legView()).normalize()
+         const gap=Math.max(...fixed.getSize(new V()).toArray())*.12
+         const shift=.5*(spanAlong(fixed,right)+spanAlong(part,right))+gap
+         g.position.subVectors(fixed.getCenter(new V()),part.getCenter(new V()))
+         g.position.addScaledVector(right,shift)
        }else if(kit||moduleRange()){
          const mid=(moduleRange()?moduleBox():new T.Box3().setFromObject(g)).getCenter(new V())
          g.position.copy(center).sub(mid)
