@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　22</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　23</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -880,13 +880,77 @@ if(!course.value||motors){
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
  // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
- const polarityLayer=course.value==='body'?document.createElement('canvas'):null
+ const servoPins=parts.filter(m=>m.userData.id).map(m=>{
+   m.updateWorldMatrix(true,true)
+   const center=new T.Box3().setFromObject(m).getCenter(new V())
+   return {m,id:m.userData.id,anchor:m.worldToLocal(center)}
+ }).sort((a,b)=>a.id-b.id)
+ let showIds=true
+ try{showIds=localStorage.getItem('md-show-servo-ids')!=='off'}catch{}
+ if(servoPins.length){
+   const label=document.createElement('label')
+   label.style.cssText='display:flex;align-items:center;gap:7px;cursor:pointer;font-size:14px'
+   const toggle=document.createElement('input')
+   toggle.type='checkbox';toggle.checked=showIds;toggle.style.accentColor='#008579'
+   label.append(toggle,'显示舵机编号')
+   $('#take').before(label)
+   toggle.onchange=()=>{
+     showIds=toggle.checked
+     try{localStorage.setItem('md-show-servo-ids',showIds?'on':'off')}catch{}
+     draw()
+   }
+ }
+ function placeBadges(points,w,h,reserved){
+   const placed=[]
+   for(const point of points){
+     const {x,y}=point
+     let result
+     for(let ring=0;ring<=5&&!result;ring++){
+       for(let k=0;k<Math.max(1,8*ring);k++){
+         const angle=k*Math.PI/(4*(ring||1))
+         const tx=Math.max(17,Math.min(w-17,x+ring*33*Math.sin(angle)))
+         const ty=Math.max(13,Math.min(h-13,y-ring*25*Math.cos(angle)))
+         if(placed.some(b=>Math.abs(tx-b.tx)<32&&Math.abs(ty-b.ty)<24))continue
+         if(reserved.some(b=>Math.abs(tx-b.x)<50&&Math.abs(ty-b.y)<26))continue
+         result={...point,tx,ty};break
+       }
+     }
+     if(result)placed.push(result)
+   }
+   return placed
+ }
+ function drawIds(ctx,w,h,reserved){
+   if(!showIds)return
+   const points=[]
+   for(const {m,id,anchor} of servoPins){
+     if(!m.visible||!m.parent.visible)continue
+     if(exploring&&inventory.value&&partName(m)!==inventory.value)continue
+     const p=anchor.clone().applyMatrix4(m.matrixWorld).project(camera)
+     if(Math.abs(p.x)>1||Math.abs(p.y)>1||Math.abs(p.z)>1)continue
+     points.push({id,x:(1+p.x)*w/2,y:(1-p.y)*h/2})
+   }
+   const badges=placeBadges(points,w,h,reserved)
+   for(const {x,y,tx,ty} of badges){
+     if(Math.hypot(tx-x,ty-y)<12)continue
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty)
+     ctx.strokeStyle='white';ctx.lineWidth=3;ctx.stroke()
+     ctx.strokeStyle='#152737';ctx.lineWidth=1.5;ctx.stroke()
+     ctx.beginPath();ctx.arc(x,y,2.5,0,Math.PI*2);ctx.fillStyle='#152737';ctx.fill()
+   }
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 14px system-ui'
+   for(const {id,tx,ty} of badges){
+     ctx.beginPath();ctx.roundRect(tx-14,ty-10,28,20,6)
+     ctx.fillStyle='#162636';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.5;ctx.stroke()
+     ctx.fillStyle='white';ctx.fillText(String(id),tx,ty)
+   }
+ }
+ const polarityLayer=servoPins.length?document.createElement('canvas'):null
  if(polarityLayer){
    polarityLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
-   polarityLayer.setAttribute('aria-label','香蕉板铜柱极性，红色加号为正极，深色减号为负极')
+   polarityLayer.setAttribute('aria-label','舵机编号与香蕉板铜柱极性')
    canvas.after(polarityLayer)
  }
- function drawPolarity(){
+ function drawLabels(){
    if(!polarityLayer)return
    const w=canvas.clientWidth,h=canvas.clientHeight,r=renderer.getPixelRatio()
    const ctx=polarityLayer.getContext('2d')
@@ -895,6 +959,11 @@ if(!course.value||motors){
    }
    ctx.setTransform(r,0,0,r,0,0)
    ctx.clearRect(0,0,w,h)
+   const reserved=[{x:110,y:22}]
+   if(course.value==='body')drawPolarity(ctx,w,h,reserved)
+   drawIds(ctx,w,h,reserved)
+ }
+ function drawPolarity(ctx,w,h,reserved){
    const group=groups[records.findIndex(g=>g.mesh==='banana')]
    const board=group.children[0]
    if(!group.visible||!board.visible||detail||(!exploring&&n===total))return
@@ -923,11 +992,12 @@ if(!course.value||motors){
      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke()
      ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()
      ctx.strokeStyle='white';ctx.lineWidth=1.5;ctx.stroke()
+     reserved.push({x:tx,y:ty})
      ctx.beginPath();ctx.roundRect(tx-32,ty-13,64,26,8);ctx.fill();ctx.stroke()
      ctx.fillStyle='white';ctx.fillText(positive?'+ 正极':'− 负极',tx,ty)
    })
  }
- function draw(){renderer.render(scene,camera);drawPolarity()}
+ function draw(){renderer.render(scene,camera);drawLabels()}
  orbit.addEventListener('change',draw)
  function legView(){
    const axis=new V(0,0,-1).transformDirection(frames[steps3[0].body])
