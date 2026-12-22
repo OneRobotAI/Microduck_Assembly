@@ -49,9 +49,12 @@ main.studio aside{padding:18px;min-width:0}
 main.studio section{min-width:0}
 @media(max-width:1050px){main.studio{grid-template-columns:minmax(0,1fr) 290px}#rail{grid-column:1/-1;grid-row:2}#items{max-height:210px}}
 @media(max-width:760px){main.studio{display:flex;flex-direction:column}main.studio>*{width:100%}#rail{order:3}}
+#summary{color:#a4f1dd;font-size:14px;white-space:nowrap}
+#items button.installed{color:#00786b;background:#ecf8f4}
+#items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　14</small>
-<select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　15</small>
+<span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
 <nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button></nav>
@@ -146,10 +149,52 @@ function valid(tab,done,id){
 const course=document.querySelector('#course')
 course.value=new URLSearchParams(location.search).get('foot')||''
 course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
+function progressKey(id){return !id?'md3d-v2-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
+function readProgress(id,total){
+ const key=progressKey(id)
+ try{
+   const saved=localStorage.getItem(key)
+   let v=Number(saved)
+   if(saved===null&&id==='collar')v=Math.min(total,Number(localStorage.getItem('md3d-v2-collar')))
+   if(saved===null&&id==='body'){
+     const prior=localStorage.getItem('md3d-v2-body')
+     const old=Number(prior??localStorage.getItem('md3d-v1body'))
+     v=old
+     if(prior===null&&(old===6||old===7))v--
+     if(old===10||old===11)v--
+   }
+   if(saved===null&&!id){
+     v=Number(localStorage.getItem('md3d-v1'))
+   }
+   if(saved===null&&id==='face'){
+     const old=Number(localStorage.getItem('md3d-v2-face'))
+     const prior=localStorage.getItem('md3d-v3-face')
+     v=prior===null?(old>=9?old-2:Math.min(old,6)):Number(prior)
+     if(v>=7&&v<=15)v++
+   }
+   if(Number.isInteger(v)&&v>=0&&v<=total)return v
+ }catch{}
+ return 0
+}
+const lessonSizes={'':8,face:16,body:12,collar:5,rightLeg:12,leftLeg:12,right:3,left:3,motors:15,bolts:4}
+const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
+function updateMenu(current,limit){
+ let count=0
+ for(const {option,name,id} of menu){
+   const live=id===course.value&&current!==undefined
+   const size=live?limit:lessonSizes[id]
+   const done=(live?current:readProgress(id,size))===size
+   if(done)count++
+   option.textContent=name+(done?'  ✓ 已完成':'')
+ }
+ document.querySelector('#summary').textContent='已完成 '+count+' / '+menu.length
+}
+updateMenu()
 const flat=location.hash==='#2d'
 document.querySelector('#switch').textContent=flat?'3D 拼装':'二维练习'
 document.querySelector('#switch').onclick=()=>{location.hash=flat?'3d':'2d';location.reload()}
 course.hidden=flat
+document.querySelector('#summary').hidden=flat
 if(!flat){
  document.querySelector('main').classList.add('studio')
  document.querySelector('#rail').hidden=false
@@ -191,7 +236,7 @@ function render(){
  $('progress').value=n
  $('#undo').disabled=!n
  $('#demo').disabled=!current
- $('#title').textContent=current?'安装'+current[0]:'拼装完成！'
+ $('#title').textContent=current?'安装'+current[0]:'✓ 已完成二维练习'
  $('#hint').textContent=current?current[4]:'从脚底到头部，试着说出每个模块连接的位置。'
  $('ol').innerHTML=steps.map(([name],i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':'0'+(i+1)+'　')+name+'</li>').join('')
  $('#msg').textContent=current?'拖动左侧零件到青色虚线框。':'全部 '+steps.length+' 个模块已就位。'
@@ -698,7 +743,14 @@ if(!course.value||motors){
      if(!(label+option.value+aliases).toLowerCase().includes(q))continue
      const btn=document.createElement('button')
      btn.title=option.value
-     btn.textContent=label+'　× '+parts.filter(m=>partName(m)===option.value).length
+     const matching=parts.filter(m=>partName(m)===option.value)
+     const required=matching.filter(m=>m.parent!==groups[total])
+     const fitted=required.filter(m=>groups.indexOf(m.parent)<n).length
+     const done=required.length>0&&fitted===required.length
+     if(done)btn.className='installed'
+     const qty=required.length>1?'　'+fitted+'/'+required.length:'　× '+matching.length
+     btn.textContent=(done?'✓ ':'')+label+qty
+     if(done)btn.title=label+' · 已安装'
      if(exploring&&inventory.value===option.value)btn.className='active'
      btn.onclick=()=>{
        const next=inventory.value===option.value&&exploring?'':option.value
@@ -767,29 +819,8 @@ if(!course.value||motors){
    scene.add(copy);return copy
  })
  let n=0,drag=null,preview=0
- const key=!course.value?'md3d-v2-full':course.value==='body'?'md3d-v3-body':course.value==='face'?'md3d-v4-face':(course.value==='collar'?'md3d-v3-':'md3d-v1')+course.value
- try{
-   const saved=localStorage.getItem(key)
-   let v=Number(saved)
-   if(saved===null&&course.value==='collar')v=Math.min(total,Number(localStorage.getItem('md3d-v2-collar')))
-   if(saved===null&&course.value==='body'){
-     const prior=localStorage.getItem('md3d-v2-body')
-     const old=Number(prior??localStorage.getItem('md3d-v1body'))
-     v=old
-     if(prior===null&&(old===6||old===7))v--
-     if(old===10||old===11)v--
-   }
-   if(saved===null&&!course.value){
-     v=Number(localStorage.getItem('md3d-v1'))
-   }
-   if(saved===null&&course.value==='face'){
-     const old=Number(localStorage.getItem('md3d-v2-face'))
-     const prior=localStorage.getItem('md3d-v3-face')
-     v=prior===null?(old>=9?old-2:Math.min(old,6)):Number(prior)
-     if(v>=7&&v<=15)v++
-   }
-   if(Number.isInteger(v)&&v>=0&&v<=total)n=v
- }catch{}
+ const key=progressKey(course.value)
+ n=readProgress(course.value,total)
  function draw(){renderer.render(scene,camera)}
  orbit.addEventListener('change',draw)
  function home(){
@@ -839,6 +870,7 @@ if(!course.value||motors){
    const row=$('ol').querySelector?.('.active')
    if(row)$('ol').scrollTop=row.getBoundingClientRect().top-$('ol').getBoundingClientRect().top+$('ol').scrollTop-60
    try{localStorage.setItem(key,n)}catch{}
+   updateMenu(n,total)
    draw()
  }
  const ray=new T.Raycaster(),plane=new T.Plane()
