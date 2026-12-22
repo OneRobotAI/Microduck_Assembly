@@ -50,7 +50,7 @@ main.studio section{min-width:0}
 @media(max-width:1050px){main.studio{grid-template-columns:minmax(0,1fr) 290px}#rail{grid-column:1/-1;grid-row:2}#items{max-height:210px}}
 @media(max-width:760px){main.studio{display:flex;flex-direction:column}main.studio>*{width:100%}#rail{order:3}}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　05</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　06</small>
 <select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -312,22 +312,37 @@ const bolts=course.value==='bolts'
    seeed_bearing__configuration_default:'关节轴承',seeed_bearing__configuration__22x16x4:'轴承 22×16×4'
  }
  const notes={
+   motor_support:'确认 34、33、32 号舵机都已就位，再扣上舵机支架。',
+   face_part:'对齐面板，为摄像头和 ToF 留出窗口。',
+   noenoeil:'对准摄像头窗口，完成镜头组件和 ToF 后再安装主控。',
+   top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'将电池外形对准电池仓，观察与香蕉板的相对位置。',
    imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'将两根铜柱与电池触点对齐。板体为示意。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
    tof:'找到面板上镜头旁的测距窗口。模块外形和位置为示意。',m12_lens_holder:'对准面板上的镜头开孔。',lens:'沿镜头座中心线对齐。',speaker:'对照头部上盖和扬声器的相对位置。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
  const additions=[]
- const records=kit?data.geoms.filter(g=>kit[1].includes(g.body)):[]
+ // ID 32 follows the neck linkage in the simulation but is fitted with the head.
+ const headYaw=g=>g.mesh==='xl330'&&motor(g)===32
+ const records=kit?data.geoms.filter(g=>headYaw(g)?course.value==='face':kit[1].includes(g.body)):[]
  if(kit){
    for(const key of course.value==='body'?['imu','banana','hub']:course.value==='face'?['tof']:[]){
      const row={mesh:key,body:kit[1][0]}
      records.push(row);additions.push(row)
    }
    const base=records.find(g=>g.mesh===kit[2])
-   const priority=['power_support','banana_pcb_locker','imu','banana','hub','np_f970','pcb__raspberry_pi_zero_2_w','elec_rpi_robot_hat_pcb','speaker','face_part','noenoeil','m12_lens_holder','lens','tof','jaw','jaw_soft','soft_mouth_top','top_head_shell','left_shell','right_shell']
+   const headOrder=['servo34','servo33','servo32','motor_support','seeed_bearing__configuration_default',
+     'face_part','noenoeil','m12_lens_holder','lens','tof',
+     'pcb__raspberry_pi_zero_2_w','elec_rpi_robot_hat_pcb','speaker',
+     'jaw','jaw_soft','soft_mouth_top','top_head_shell']
+   const priority=['power_support','banana_pcb_locker','imu','banana','hub','np_f970','left_shell','right_shell']
    records.splice(records.indexOf(base),1)
-   records.sort((a,b)=>priority.indexOf(a.mesh)-priority.indexOf(b.mesh))
+   function rank(g){
+     if(course.value!=='face')return priority.indexOf(g.mesh)
+     const index=headOrder.indexOf(g.mesh==='xl330'?'servo'+motor(g):g.mesh)
+     return index<0?headOrder.length-1.5:index
+   }
+   records.sort((a,b)=>rank(a)-rank(b))
    records.push(base)
  }
  const steps3=records.slice(0,-1)
@@ -340,6 +355,9 @@ const bolts=course.value==='bolts'
  const ids=chains.flat()
  const labels=kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右腿','右脚','左腿','左脚','颈部','头部','机身外壳']
  const tips=kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察关节位置。这里使用 XL330 占位件，HD-1910 见舵机定位课。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右髋接到机身右侧。','将右脚踝接到右腿下端。','对照右腿，找到另一侧髋关节。','让两侧脚底处在同一高度。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','让两侧外壳包住躯干。']
+ if(course.value==='face'){
+   for(let i=0;i<3;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+(i===2?'完成后扣上舵机支架。':'三颗舵机装好后再扣支架。')
+ }
  const total=labels.length
  $('progress').max=total
  $('aside b').textContent=kit?kit[0]:bolts?'四孔板 · 对角对位':motors?'15 颗舵机 · 定位练习':side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
@@ -367,7 +385,7 @@ const bolts=course.value==='bolts'
    const idx=order.findIndex(a=>a.includes(g.body))
    if(side&&g.body!=="ankle_"+side)continue
    if(kit&&!records.includes(g))continue
-   const group=kit?records.indexOf(g):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:7
+   const group=kit?records.indexOf(g):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?5:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:7
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
    const mesh=hd&&g.mesh==="xl330"?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
    mesh.userData.part=g.mesh
@@ -583,7 +601,7 @@ const bolts=course.value==='bolts'
    scene.add(copy);return copy
  })
  let n=0,drag=null,preview=0
- const key='md3d-v1'+course.value
+ const key=(['face','collar'].includes(course.value)?'md3d-v2-':'md3d-v1')+course.value
  try{const v=Number(localStorage.getItem(key));if(Number.isInteger(v)&&v>=0&&v<=total)n=v}catch{}
  function draw(){renderer.render(scene,camera)}
  orbit.addEventListener('change',draw)
