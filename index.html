@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　25</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　26</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -387,7 +387,7 @@ const bolts=course.value==='bolts'
  const kit=kits[course.value]
  const legLesson=course.value==='rightLeg'||course.value==='leftLeg'
  const accessoryNames={
-   banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F970 电池',hub:'HUB 集线板',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
+   banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F550 电池',hub:'HUB 集线板',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
    elec_rpi_robot_hat_pcb:'HAT 扩展板',pcb__raspberry_pi_zero_2_w:'主控板',camera_unit:'摄像头总成',noenoeil:'摄像头外盖',m12_lens_holder:'M12 镜头座',lens:'镜头',speaker:'扬声器',
    face_part:'面板',jaw_soft:'下颌软垫',jaw:'下颌',soft_mouth_top:'上喙软垫',motor_support:'舵机支架',top_head_shell:'头部上盖',bottom_head_shell:'头部底壳',
    neck:'颈架',neck_pitch:'颈部俯仰支架',yaw_roll_motion:'偏航横滚连杆',yaw2roll:'髋部转接件',bearing_roll:'轴承滚轮',hip_l:'髋部支架',upper_leg_left:'左大腿三角挡板',upper_leg_right:'右大腿三角挡板',leg:'小腿',upper_leg_rigidity_plate:'CNC 大腿加强板',trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',
@@ -456,7 +456,7 @@ const bolts=course.value==='bolts'
  }
  const side=motors||bolts||kit?'':course.value
  const ids=chains.flat()
- const labels=kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F970 电池']
+ const labels=kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
  const tips=kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','将电池对准电池仓。装入后仍保持断电，可单独选择模拟上电。']
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
@@ -613,6 +613,10 @@ function speakerModel(){
    }else if(!geo.attributes.normal)geo.computeVertexNormals()
    const mesh=g.mesh==='speaker'?speakerModel():hd&&g.mesh==="xl330"?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
    mesh.userData.part=g.mesh
+   if(g.mesh==='top_head_shell'){
+     mesh.material.side=T.FrontSide
+     stylePart(mesh,false,false)
+   }
    mesh.userData.id=g.mesh==='xl330'?motor(g):null
    if(motors&&group===total)stylePart(mesh,false,true)
    mesh.applyMatrix4(matrix(g).premultiply(frames[g.body]))
@@ -669,7 +673,10 @@ function speakerModel(){
      if(!node.isMesh)return
      for(const mat of [].concat(node.material)){
        mat.emissive?.set(on?0x008675:0)
-       mat.transparent=fade;mat.opacity=fade ? .095:1;mat.depthWrite=!fade
+       const lid=node.userData.part==='top_head_shell'
+       mat.transparent=fade||lid
+       mat.opacity=fade ? .095 : lid ? .32 : 1
+       mat.depthWrite=!mat.transparent
      }
    })
  }
@@ -805,7 +812,7 @@ if(!course.value||motors){
  for(const name of [...new Set(parts.map(partName))].sort()){
    inventory.add(new Option(name+' × '+parts.filter(m=>partName(m)===name).length,name))
  }
- const translations={...accessoryNames,trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',ankle_left:'左踝架',ankle_right:'右踝架',foot_left:'左脚板',foot_right:'右脚板',sole_left:'左脚底垫',sole_right:'右脚底垫',jaw:'下颌',neck:'颈架',speaker:'扬声器',lens:'镜头',top_head_shell:'头部上盖',bottom_head_shell:'头部下盖',np_f970:'电池',leg:'小腿',upper_leg_right:'右大腿三角挡板',upper_leg_left:'左大腿三角挡板',motor_support:'舵机支架',seeed_bearing__configuration_default:side?'踝部轴承':'关节轴承',seeed_bearing__configuration__22x16x4:'轴承 22×16×4'}
+ const translations={...accessoryNames,trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',ankle_left:'左踝架',ankle_right:'右踝架',foot_left:'左脚板',foot_right:'右脚板',sole_left:'左脚底垫',sole_right:'右脚底垫',jaw:'下颌',neck:'颈架',speaker:'扬声器',lens:'镜头',top_head_shell:'头部上盖',bottom_head_shell:'头部下盖',np_f970:'NP-F550 电池',leg:'小腿',upper_leg_right:'右大腿三角挡板',upper_leg_left:'左大腿三角挡板',motor_support:'舵机支架',seeed_bearing__configuration_default:side?'踝部轴承':'关节轴承',seeed_bearing__configuration__22x16x4:'轴承 22×16×4'}
  const take=$('#take')
  function list(){
    const q=$('#find').value.trim().toLowerCase()
