@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　24</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　25</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -263,6 +263,12 @@ function render(){
  art+=group(87,268,box(-78,-99,156,198,17,'#fff5d9')+'<text y="84" text-anchor="middle" stroke="none" fill="#725014">'+name+' · 拖动</text>','stroke="#e6c268"')
  art+=group(87,246,shape+box(-w/2,dy-h/2,w,h,0,'transparent').replace('<rect','<rect stroke="none"'),'id="part" style="cursor:grab" transform-origin="0 0"')
  }
+ steps.slice(0,n).forEach(([title,x,y,shape],i)=>{
+   const tx=x===382?470:x===268?192:475
+   const ty=shape===leg?y+32:y
+   const edge=tx<x?tx+25:tx-25
+   art+='<g pointer-events="none"><path d="M'+x+' '+ty+' H'+edge+'" stroke="#647b87" stroke-width="1"/><rect x="'+(tx-28)+'" y="'+(ty-12)+'" width="56" height="24" rx="6" fill="'+(i===n-1?'#00786b':'white')+'" stroke="#98abb6" stroke-width="1"/><text x="'+tx+'" y="'+(ty+5)+'" stroke="none" text-anchor="middle" font-size="13" fill="'+(i===n-1?'white':'#173649')+'">'+title+'</text></g>'
+ })
  scene.innerHTML=art
  if(current)move(87,246,.62)
 }
@@ -891,6 +897,91 @@ if(!course.value||motors){
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
  // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
+ const namePins=groups.map((group,i)=>{
+   group.updateWorldMatrix(true,true)
+   const anchor=group.worldToLocal(new T.Box3().setFromObject(group).getCenter(new V()))
+   const children=group.children.map(m=>{
+     const key=partName(m)
+     const title=translations[key]||key
+     return {m,title,anchor:m.worldToLocal(new T.Box3().setFromObject(m).getCenter(new V()))}
+   })
+   return {group,i,anchor,children}
+ })
+ const nameMode=document.createElement('select')
+ nameMode.setAttribute('aria-label','显示部件名称')
+ nameMode.style.cssText='width:100%;margin-top:9px;font-size:14px'
+ nameMode.add(new Option('显示部件名称','steps'))
+ nameMode.add(new Option('全部零件名称','parts'))
+ nameMode.add(new Option('隐藏名称','off'))
+ try{
+   const old=localStorage.getItem('md-name-mode')
+   if(['parts','off'].includes(old))nameMode.value=old
+ }catch{}
+ $('#take').before(nameMode)
+ nameMode.onchange=()=>{
+   try{localStorage.setItem('md-name-mode',nameMode.value)}catch{}
+   draw()
+ }
+ function layoutNames(points,w,h,occupied){
+   const output=[]
+   for(const item of points){
+     const {x,y,width}=item,rx=width/2
+     const direction=x<w/2?-1:1
+     let position
+     for(let row=0;row<=Math.ceil(h/24)&&!position;row++){
+       const ty=y+Math.ceil(row/2)*24*(row%2?-1:1)
+       if(ty<13||ty>h-13)continue
+       for(const sign of [direction,-direction]){
+         const tx=Math.max(rx+4,Math.min(w-rx-4,x+sign*(rx+29)))
+         if(Math.abs(tx-x)<rx+7&&Math.abs(ty-y)<16)continue
+         if(occupied.some(o=>Math.abs(o.x-tx)<rx+(o.rx??32)+4&&Math.abs(o.y-ty)<(o.ry??13)+12))continue
+         position={...item,tx,ty}
+         occupied.push({x:tx,y:ty,rx,ry:11})
+         break
+       }
+     }
+     if(position)output.push(position)
+   }
+   return output
+ }
+ function drawNames(ctx,w,h,occupied){
+   if(nameMode.value==='off')return
+   ctx.font='600 12px system-ui'
+   const points=[]
+   function add(m,anchor,title,recent){
+     const p=anchor.clone().applyMatrix4(m.matrixWorld).project(camera)
+     if(Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))>1)return
+     points.push({title,recent,x:w*(1+p.x)/2,y:h*(1-p.y)/2,width:Math.ceil(ctx.measureText(title).width)+16})
+   }
+   for(const {group,i,anchor,children} of namePins){
+     if(!group.visible||(!exploring&&i!==total&&i>=n))continue
+     if(motors&&i===total)continue
+     const recent=!exploring&&i===n-1
+     if(nameMode.value==='parts'||(exploring&&inventory.value)){
+       for(const {m,title,anchor:pin} of children){
+         if(!m.visible||(exploring&&inventory.value&&partName(m)!==inventory.value))continue
+         add(m,pin,title,recent)
+       }
+     }else{
+       const label=legLesson&&i===hipLink?'胯部总成':legLesson&&i===shinLink?'小腿总成':names[i]
+       add(group,anchor,label,recent)
+     }
+   }
+   points.sort((a,b)=>Number(b.recent)-Number(a.recent))
+   const placed=layoutNames(points,w,h,occupied)
+   for(const {x,y,tx,ty,width,recent} of placed){
+     ctx.strokeStyle=recent?'#008573':'#637889';ctx.lineWidth=1.25
+     ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx+(x<tx?-1:1)*width/2,ty);ctx.stroke()
+     ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(x,y,2.4,0,Math.PI*2);ctx.fill()
+   }
+   ctx.textAlign='center';ctx.textBaseline='middle'
+   for(const {tx,ty,width,title,recent} of placed){
+     ctx.beginPath();ctx.roundRect(tx-width/2,ty-10,width,20,5)
+     ctx.fillStyle=recent?'#00786b':'#ffffffef';ctx.fill()
+     ctx.strokeStyle=recent?'#006e60':'#acbdc9';ctx.lineWidth=1;ctx.stroke()
+     ctx.fillStyle=recent?'white':'#1c3346';ctx.fillText(title,tx,ty)
+   }
+ }
  const servoPins=parts.filter(m=>m.userData.id).map(m=>{
    m.updateWorldMatrix(true,true)
    const center=new T.Box3().setFromObject(m).getCenter(new V())
@@ -931,7 +1022,7 @@ if(!course.value||motors){
    return placed
  }
  function drawIds(ctx,w,h,reserved){
-   if(!showIds)return
+   if(!showIds){drawNames(ctx,w,h,reserved);return}
    const points=[]
    for(const {m,id,anchor} of servoPins){
      if(!m.visible||!m.parent.visible)continue
@@ -941,6 +1032,8 @@ if(!course.value||motors){
      points.push({id,x:(1+p.x)*w/2,y:(1-p.y)*h/2})
    }
    const badges=placeBadges(points,w,h,reserved)
+   for(const b of badges)reserved.push({x:b.tx,y:b.ty,rx:14,ry:10})
+   drawNames(ctx,w,h,reserved)
    for(const {x,y,tx,ty} of badges){
      if(Math.hypot(tx-x,ty-y)<12)continue
      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty)
@@ -955,10 +1048,10 @@ if(!course.value||motors){
      ctx.fillStyle='white';ctx.fillText(String(id),tx,ty)
    }
  }
- const polarityLayer=servoPins.length?document.createElement('canvas'):null
+ const polarityLayer=document.createElement('canvas')
  if(polarityLayer){
    polarityLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
-   polarityLayer.setAttribute('aria-label','舵机编号与香蕉板铜柱极性')
+   polarityLayer.setAttribute('aria-label','部件名称、舵机编号和香蕉板铜柱极性')
    canvas.after(polarityLayer)
  }
  function drawLabels(){
@@ -970,7 +1063,7 @@ if(!course.value||motors){
    }
    ctx.setTransform(r,0,0,r,0,0)
    ctx.clearRect(0,0,w,h)
-   const reserved=[{x:110,y:22}]
+   const reserved=[{x:110,y:22,rx:105,ry:13}]
    if(course.value==='body')drawPolarity(ctx,w,h,reserved)
    drawIds(ctx,w,h,reserved)
  }
@@ -1104,6 +1197,7 @@ if(!course.value||motors){
      $('#hint').textContent='电池已装入。电源状态仅用于教学演示，不会控制实物。'
      status.textContent=powered?'● 已模拟上电':'○ 当前断电，可选择模拟上电。'
    }
+   if(n>0&&n<total&&!groups[n-1].visible)status.textContent='✓ 已安装 '+names[n-1]+'。继续预装下一组零件。'
    $('#count').textContent=n+' / '+total
    $('progress').value=n
    $('#undo').disabled=!n;$('#demo').disabled=n===total
