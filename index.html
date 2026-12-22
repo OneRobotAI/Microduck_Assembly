@@ -53,7 +53,7 @@ main.studio section{min-width:0}
 #items button.installed{color:#00786b;background:#ecf8f4}
 #items button.installed:hover{background:#dcf4ec}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　27</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　28</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -149,7 +149,7 @@ function valid(tab,done,id){
 const course=document.querySelector('#course')
 course.value=new URLSearchParams(location.search).get('foot')||''
 course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
-function progressKey(id){return (id==='leftLeg'||id==='rightLeg')?'md3d-v6-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
+function progressKey(id){return (id==='leftLeg'||id==='rightLeg')?'md3d-v7-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
 function readProgress(id,total){
  const key=progressKey(id)
  try{
@@ -167,6 +167,9 @@ function readProgress(id,total){
      if(lastLeg!==null)v=Number(lastLeg)
      if(v===12)v=13
      else if(v===11)v=10
+     const oldLeg=localStorage.getItem('md3d-v6-'+id)
+     if(oldLeg!==null)v=Number(oldLeg)
+     if(v>3&&v<8)v=3
    }
    if(saved===null&&id==='collar')v=Math.min(total,Number(localStorage.getItem('md3d-v2-collar')))
    if(saved===null&&id==='body'){
@@ -390,7 +393,7 @@ const bolts=course.value==='bolts'
    banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F550 电池',hub:'HUB 集线板',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
    elec_rpi_robot_hat_pcb:'HAT 扩展板',pcb__raspberry_pi_zero_2_w:'主控板',camera_unit:'摄像头总成',noenoeil:'摄像头外盖',m12_lens_holder:'M12 镜头座',lens:'镜头',speaker:'扬声器',
    face_part:'面板',jaw_soft:'下颌软垫',jaw:'下颌',soft_mouth_top:'上喙软垫',motor_support:'舵机支架',top_head_shell:'头部上盖',bottom_head_shell:'头部底壳',
-   neck:'颈架',neck_pitch:'颈部俯仰支架',yaw_roll_motion:'偏航横滚连杆',yaw2roll:'髋部转接件',bearing_roll:'轴承滚轮',hip_l:'髋部支架',upper_leg_left:'左大腿三角挡板',upper_leg_right:'右大腿三角挡板',leg:'小腿',upper_leg_rigidity_plate:'CNC 大腿加强板',trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',
+   neck:'颈架',neck_pitch:'颈部俯仰支架',yaw_roll_motion:'偏航横滚连杆',yaw2roll:'髋部转接件',bearing_roll:'髋部舵机固定板',hip_l:'髋部支架',upper_leg_left:'左大腿三角挡板',upper_leg_right:'右大腿三角挡板',leg:'小腿',upper_leg_rigidity_plate:'CNC 大腿加强板',trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',
    seeed_bearing__configuration_default:'关节轴承',seeed_bearing__configuration__22x16x4:'轴承 22×16×4'
  }
  const notes={
@@ -428,11 +431,11 @@ const bolts=course.value==='bolts'
    records.splice(records.indexOf(base),1)
    function rank(g){
      if(legLesson){
-       if(g.mesh==='xl330')return ({2:0,3:1,1:7,4:10})[motor(g)%10]
+       if(g.mesh==='xl330')return ({2:0,3:1,1:9,4:10})[motor(g)%10]
        if(g===footBase)return 11
        if(g.mesh.startsWith('upper_leg_'))return 13
-       if(g.mesh.startsWith('seeed_bearing'))return g.body.startsWith('upper_leg_')?3:g.body.startsWith('hip_l')?4:6
-       return ({hip_l:9,bearing_roll:5,yaw2roll:8,leg:12})[g.mesh]
+       if(g.mesh.startsWith('seeed_bearing'))return g.body.startsWith('upper_leg_')?3:g.body.startsWith('hip_l')?7:5
+       return ({hip_l:8,bearing_roll:4,yaw2roll:6,leg:12})[g.mesh]
      }
      if(course.value!=='face')return priority.indexOf(g.mesh)
      const index=headOrder.indexOf(g.mesh==='xl330'?'servo'+motor(g):g.mesh)
@@ -442,8 +445,8 @@ const bolts=course.value==='bolts'
    records.push(base)
  }
  const steps3=records.slice(0,-1)
- const hipStart=legLesson?steps3.findIndex(g=>g.body.startsWith('hip_l')):-1
- const hipLink=legLesson?steps3.findIndex(g=>g.mesh==='hip_l'):-1
+ const hipStart=legLesson?steps3.findIndex(g=>g.mesh==='bearing_roll'):-1
+ const hipLink=legLesson?steps3.findIndex(g=>g.mesh==='xl330'&&motor(g)%10===1):-1
  const shinMotor=legLesson?steps3.findIndex(g=>g.mesh==='xl330'&&motor(g)%10===4):-1
  const shinLink=legLesson?steps3.findIndex(g=>g.mesh==='leg'):-1
  function label(g){
@@ -466,15 +469,18 @@ const bolts=course.value==='bolts'
    const hip=motor(steps3[0]),knee=motor(steps3[1])
    tips[0]='以双圆孔 CNC 大腿加强板为基件，将 '+hip+' 号髋俯仰舵机对准髋端圆孔并固定。'
    tips[1]='把 '+knee+' 号膝舵机固定到同一块 CNC 板的另一端，检查两个圆孔与舵盘是否对齐。'
-   const roll=motor(steps3[hipLink-2])
-   labels[hipStart]='胯部预装 · 支架轴承'
-   labels[hipLink-1]='胯部预装 · 髋部转接件'
+   const roll=motor(steps3[hipLink])
+   labels[hipStart]='髋部舵机固定板'
+   labels[hipStart+1]='固定板侧轴承'
+   labels[hipStart+2]='髋部转接件'
+   labels[hipStart+3]='支架侧轴承'
+   labels[hipLink-1]='髋部支架'
    labels[hipLink]='胯部总成与大腿连接'
-   tips[hipStart]='先在独立的胯部支架上装入轴承。大腿暂时隐藏。'
-   tips[hipStart+1]='将轴承滚轮对准胯部支架的轮廓。'
-   tips[hipStart+2]='将另一颗轴承对准滚轮。'
-   tips[hipLink-2]='对齐 '+roll+' 号髋横滚舵机，先固定在胯部组件上。'
-   tips[hipLink-1]='将髋部转接件固定到胯部，下一步再装到大腿。'
+   tips[hipStart]='以 '+roll+' 号髋横滚舵机为基件，将黑色固定板的圆孔对准舵机并固定。'
+   tips[hipStart+1]='将第一颗轴承对准黑色固定板一侧的圆形安装位。'
+   tips[hipStart+2]='将髋部转接件对准舵机组件的青色轮廓。'
+   tips[hipStart+3]='装入支架侧轴承，准备连接髋部支架。'
+   tips[hipLink-1]='将髋部支架对准轴承，与已固定好黑色板的舵机组件连接。'
    tips[hipLink]='拖动胯部总成，将支架对准大腿上的 '+hip+' 号髋俯仰舵机。'
    const ankle=motor(steps3[shinMotor])
    labels[shinMotor]='小腿预装 · '+ankle+' 号踝舵机'
@@ -961,7 +967,7 @@ if(!course.value||motors){
      points.push({title,recent,x:w*(1+p.x)/2,y:h*(1-p.y)/2,width:Math.ceil(ctx.measureText(title).width)+16})
    }
    for(const {group,i,anchor,children} of namePins){
-     if(!group.visible||(!exploring&&i!==total&&i>=n))continue
+     if(!group.visible||(!exploring&&i!==total&&i>=n&&!(legLesson&&isolated()&&i===hipLink)))continue
      if(motors&&i===total)continue
      const recent=!exploring&&i===n-1
      if(nameMode.value==='parts'||(exploring&&inventory.value)){
@@ -970,7 +976,7 @@ if(!course.value||motors){
          add(m,pin,title,recent)
        }
      }else{
-       const label=legLesson&&i===hipLink?'胯部总成':legLesson&&i===shinLink?'小腿总成':names[i]
+       const label=legLesson&&i===hipLink&&!isolated()?'胯部总成':legLesson&&i===shinLink?'小腿总成':names[i]
        add(group,anchor,label,recent)
      }
    }
