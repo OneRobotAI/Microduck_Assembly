@@ -50,7 +50,7 @@ main.studio section{min-width:0}
 @media(max-width:1050px){main.studio{grid-template-columns:minmax(0,1fr) 290px}#rail{grid-column:1/-1;grid-row:2}#items{max-height:210px}}
 @media(max-width:760px){main.studio{display:flex;flex-direction:column}main.studio>*{width:100%}#rail{order:3}}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　12</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　13</small>
 <select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -322,7 +322,7 @@ const bolts=course.value==='bolts'
  const kit=kits[course.value]
  const accessoryNames={
    banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F970 电池',hub:'HUB 集线板',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
-   elec_rpi_robot_hat_pcb:'HAT 扩展板',pcb__raspberry_pi_zero_2_w:'主控板',noenoeil:'摄像头总成',m12_lens_holder:'M12 镜头座',lens:'镜头',speaker:'扬声器',
+   elec_rpi_robot_hat_pcb:'HAT 扩展板',pcb__raspberry_pi_zero_2_w:'主控板',camera_unit:'摄像头总成',noenoeil:'摄像头外盖',m12_lens_holder:'M12 镜头座',lens:'镜头',speaker:'扬声器',
    face_part:'面板',jaw_soft:'下颌软垫',jaw:'下颌',soft_mouth_top:'上喙软垫',motor_support:'舵机支架',top_head_shell:'头部上盖',bottom_head_shell:'头部底壳',
    neck:'颈架',neck_pitch:'颈部俯仰支架',yaw_roll_motion:'偏航横滚连杆',yaw2roll:'髋部转接件',bearing_roll:'轴承滚轮',hip_l:'髋部支架',upper_leg_left:'左大腿',upper_leg_right:'右大腿',leg:'小腿',upper_leg_rigidity_plate:'大腿加强板',trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',
    seeed_bearing__configuration_default:'关节轴承',seeed_bearing__configuration__22x16x4:'轴承 22×16×4'
@@ -330,20 +330,20 @@ const bolts=course.value==='bolts'
  const notes={
    motor_support:'确认 32 号偏航总成两侧轴承就位，再扣上方的舵机固定支架。',
    face_part:'对齐面板，为摄像头和 ToF 留出窗口。',
-   noenoeil:'镜头、M12 镜头座和摄像头已组装为一体。对准面板窗口，整体装入。',
+   noenoeil:'对准镜头外圈，单独装上圆形外盖。',
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'确认香蕉板已经就位，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'两侧外壳已安装。最后将电池对准电池仓。本课只练习对位，模拟上电留到整机拼装结束。',
    imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'先装入香蕉板，下一步再用锁扣固定。板体为示意。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
-   tof:'找到面板上镜头旁的测距窗口。模块外形和位置为示意。',m12_lens_holder:'对准面板上的镜头开孔。',lens:'沿镜头座中心线对齐。',speaker:'深灰色方块是扬声器的简化模型，用于播放声音。安装在 33 号舵机上方，对应 HAT 的 J1 接口。',
+   tof:'找到面板上镜头旁的测距窗口。模块外形和位置为示意。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
  const additions=[]
  // ID 32 follows the neck linkage in the simulation but is fitted with the head.
  const headYaw=g=>g.body==='yaw_roll_motion'
  const yawServo=data.geoms.find(g=>headYaw(g)&&g.mesh==='xl330')
- const cameraBase=data.geoms.find(g=>g.mesh==='noenoeil')
- const cameraPart=g=>cameraBase&&['lens','m12_lens_holder','noenoeil'].includes(g.mesh)
+ const cameraBase=data.geoms.find(g=>g.mesh==='m12_lens_holder')
+ const cameraPart=g=>cameraBase&&['lens','m12_lens_holder'].includes(g.mesh)
  const records=kit?data.geoms.filter(g=>headYaw(g)?course.value==='face'&&g===yawServo:kit[1].includes(g.body)&&(!cameraPart(g)||g===cameraBase)):[]
  if(kit){
    for(const key of course.value==='body'?['imu','banana','hub']:course.value==='face'?['tof']:[]){
@@ -352,7 +352,7 @@ const bolts=course.value==='bolts'
    }
    const base=records.find(g=>g.mesh===kit[2])
    const headOrder=['servo34','servo33','servo32','motor_support','seeed_bearing__configuration_default',
-     'face_part','noenoeil','tof',
+     'face_part','m12_lens_holder','noenoeil','tof',
      'pcb__raspberry_pi_zero_2_w','elec_rpi_robot_hat_pcb','speaker',
      'jaw','jaw_soft','soft_mouth_top','top_head_shell']
    const priority=['power_support','imu','banana','banana_pcb_locker','hub','left_shell','right_shell','np_f970']
@@ -367,6 +367,7 @@ const bolts=course.value==='bolts'
  }
  const steps3=records.slice(0,-1)
  function label(g){
+   if(g===cameraBase)return '摄像头总成'
    if(g===yawServo)return '32 号偏航总成'
    if(g.mesh==='xl330')return '舵机 '+motor(g)+' · '+joint(motor(g))
    const twins=records.filter(row=>row.mesh===g.mesh)
@@ -407,26 +408,103 @@ const bolts=course.value==='bolts'
  }
  model.scene.traverse(o=>{if(o.isMesh)geometry.set(o.name,o.geometry)})
  model.scene.traverse(o=>{if(o.isMesh&&!geometry.has(o.parent.name))geometry.set(o.parent.name,o.geometry)})
+// Smooth shallow bends, split sharp edges and weight by the corner angle.
+// Keep CAD vertex positions unchanged, including the pivot bores.
+function pivotNormals(source){
+ const geo=source.index?source.toNonIndexed():source.clone()
+ const p=geo.getAttribute('position'),out=new Float32Array(p.count*3)
+ const buckets=new Map(),corners=[],valid=[],limit=Math.cos(38*Math.PI/180)
+ const point=i=>[p.getX(i),p.getY(i),p.getZ(i)]
+ const sub=(a,b)=>a.map((v,k)=>v-b[k])
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2]
+ for(let i=0;i<p.count;i+=3){
+   const v=[point(i),point(i+1),point(i+2)]
+   const a=sub(v[1],v[0]),b=sub(v[2],v[0])
+   const n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+   const area=Math.hypot(...n)
+   if(area<1e-16)continue
+   valid.push(i,i+1,i+2)
+   const normal=n.map(x=>x/area)
+   for(let j=0;j<3;j++){
+     const key=v[j].join(',')
+     if(!buckets.has(key))buckets.set(key,[])
+     const neighbours=buckets.get(key)
+     const angle=Math.atan2(area,dot(sub(v[(j+1)%3],v[j]),sub(v[(j+2)%3],v[j])))
+     neighbours.push({normal,angle})
+     corners[i+j]={normal,neighbours}
+   }
+ }
+ corners.forEach(({normal,neighbours},i)=>{
+   const sum=[0,0,0]
+   for(const f of neighbours){
+     if(dot(normal,f.normal)<limit)continue
+     for(let k=0;k<3;k++)sum[k]+=f.normal[k]*f.angle
+   }
+   const length=Math.hypot(...sum)||1
+   for(let k=0;k<3;k++)out[3*i+k]=sum[k]/length
+ })
+ if(valid.length<p.count)geo.setIndex(valid)
+ geo.setAttribute('normal',new T.BufferAttribute(out,3))
+ return geo
+}
+// Detailed 3525 speaker illustration. Build in mm; local +X faces the head lid.
+function speakerModel(){
+ const root=new T.Group(),panel=new T.Group()
+ root.add(panel)
+ panel.scale.setScalar(.001)
+ panel.rotation.y=Math.PI/2
+ function part(geo,color,z,metalness=.12,roughness=.5){
+   const obj=new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness,roughness,side:T.DoubleSide}))
+   obj.position.z=z;panel.add(obj);return obj
+ }
+ function rounded(w,h,r,d){
+   const shape=new T.Shape(),x=w/2,y=h/2
+   shape.moveTo(-x+r,-y);shape.lineTo(x-r,-y);shape.quadraticCurveTo(x,-y,x,-y+r)
+   shape.lineTo(x,y-r);shape.quadraticCurveTo(x,y,x-r,y)
+   shape.lineTo(-x+r,y);shape.quadraticCurveTo(-x,y,-x,y-r)
+   shape.lineTo(-x,-y+r);shape.quadraticCurveTo(-x,-y,-x+r,-y)
+   return new T.ExtrudeGeometry(shape,{depth:d,bevelSegments:3,bevelSize:.18,bevelThickness:.16,curveSegments:8})
+ }
+ part(rounded(34.6,24.6,3,5.55),0x202a34,-3.32)
+ part(rounded(34.2,24.2,2.9,.42),0x47525d,2.47,.44)
+ const disk=(top,bottom,h)=>new T.CylinderGeometry(top,bottom,h,72).rotateX(Math.PI/2)
+ part(disk(10.7,10.7,.23),0x121921,3.08)
+ part(disk(8.9,8.9,.12),0x35414c,3.24)
+ part(new T.TorusGeometry(10.6,.21,10,80),0xa5b2bc,3.23,.6)
+ part(new T.TorusGeometry(9.35,.55,16,80).scale(1,1,.45),0x111920,3.24)
+ for(const radius of [5.3,6.4,7.5,8.5])part(new T.TorusGeometry(radius,.08,6,64),0x242e37,3.31)
+ part(new T.SphereGeometry(4.1,40,16).scale(1,1,.065),0x111b24,3.23,.25)
+ for(const x of [-14,14])for(const y of [-9,9]){
+   part(disk(1.45,1.45,.26),0x131c25,3.13).position.set(x,y,3.13)
+   part(new T.TorusGeometry(1.2,.14,8,32),0x8b99a5,3.26,.5).position.set(x,y,3.26)
+ }
+ for(const y of [-2.5,2.5]){
+   part(rounded(3,2.6,.35,.14),0xc7984a,3.09,.52).position.set(14.5,y,3.09)
+   part(disk(.62,.62,.2),0xcbd3da,3.32,.5).position.set(14.5,y,3.32)
+ }
+ return root
+}
  for(const g of data.geoms){
-   const geo=geometry.get(g.mesh)
+   let geo=geometry.get(g.mesh)
    if(!geo)continue
-   if(!geo.attributes.normal)geo.computeVertexNormals()
+   if(!geo.attributes.normal&&!['jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil'].includes(g.mesh))geo.computeVertexNormals()
    const idx=order.findIndex(a=>a.includes(g.body))
    if(side&&g.body!=="ankle_"+side)continue
    const item=headYaw(g)?yawServo:cameraPart(g)?cameraBase:g
    if(kit&&!records.includes(item))continue
    const group=kit?records.indexOf(item):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?5:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?6:g.mesh==='np_f970'?7:total
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
-   const mesh=hd&&g.mesh==="xl330"?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
+   if(['jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil'].includes(g.mesh))geo=pivotNormals(geo)
+   const mesh=g.mesh==='speaker'?speakerModel():hd&&g.mesh==="xl330"?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
    mesh.userData.part=g.mesh
    mesh.userData.id=g.mesh==='xl330'?motor(g):null
-   if(motors&&group===total){mesh.material.transparent=true;mesh.material.opacity=.12;mesh.material.depthWrite=false}
+   if(motors&&group===total)stylePart(mesh,false,true)
    mesh.applyMatrix4(matrix(g).premultiply(frames[g.body]))
    if(cameraPart(g)){
-     let assembly=groups[group].children.find(o=>o.userData.part==='noenoeil')
+     let assembly=groups[group].children.find(o=>o.userData.part==='camera_unit')
      if(!assembly){
        assembly=new T.Group()
-       assembly.userData.part='noenoeil'
+       assembly.userData.part='camera_unit'
        groups[group].add(assembly)
      }
      assembly.add(mesh)
@@ -584,7 +662,7 @@ const bolts=course.value==='bolts'
    for(const option of inventory.options){
      if(!option.value)continue
      const label=translations[option.value]||option.value
-     const aliases=option.value.startsWith('舵机 ')?(hd?'HD-1910-C001':'XL330'):option.value.includes('Radxa')?'主控板':option.value.includes('IMU')?'陀螺仪':option.value.includes('ToF')?'距离传感器':option.value==='noenoeil'?'相机 镜头 M12 镜头座 摄像头组件':option.value==='speaker'?'喇叭 音响':''
+     const aliases=option.value.startsWith('舵机 ')?(hd?'HD-1910-C001':'XL330'):option.value.includes('Radxa')?'主控板':option.value.includes('IMU')?'陀螺仪':option.value.includes('ToF')?'距离传感器':option.value==='camera_unit'?'相机 镜头 M12 镜头座 摄像头组件':option.value==='noenoeil'?'镜头盖 保护圈':option.value==='speaker'?'喇叭 音响':''
      if(!(label+option.value+aliases).toLowerCase().includes(q))continue
      const btn=document.createElement('button')
      btn.title=option.value
@@ -657,7 +735,7 @@ const bolts=course.value==='bolts'
    scene.add(copy);return copy
  })
  let n=0,drag=null,preview=0
- const key=!course.value?'md3d-v2-full':course.value==='body'?'md3d-v3-body':course.value==='face'?'md3d-v3-face':(course.value==='collar'?'md3d-v3-':'md3d-v1')+course.value
+ const key=!course.value?'md3d-v2-full':course.value==='body'?'md3d-v3-body':course.value==='face'?'md3d-v4-face':(course.value==='collar'?'md3d-v3-':'md3d-v1')+course.value
  try{
    const saved=localStorage.getItem(key)
    let v=Number(saved)
@@ -674,7 +752,9 @@ const bolts=course.value==='bolts'
    }
    if(saved===null&&course.value==='face'){
      const old=Number(localStorage.getItem('md3d-v2-face'))
-     v=old>=9?old-2:Math.min(old,6)
+     const prior=localStorage.getItem('md3d-v3-face')
+     v=prior===null?(old>=9?old-2:Math.min(old,6)):Number(prior)
+     if(v>=7&&v<=15)v++
    }
    if(Number.isInteger(v)&&v>=0&&v<=total)n=v
  }catch{}
