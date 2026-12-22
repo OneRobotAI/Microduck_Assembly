@@ -2,12 +2,9 @@
 
 面向初学者的整机与零件拼装练习。下载后用现代浏览器打开 index.html，或者在项目目录运行 `python3 -m http.server 8080` 并访问 http://localhost:8080/ 。
 
-## 导入本地舵机
+## 舵机细节
 
-1. 在 3D 页面点击「导入舵机 STEP」，选择 HD-1910-C001-20260902.stp。首次使用需要联网加载 [occt-import-js](https://github.com/kovacsv/occt-import-js) 解析器和参考模型。
-2. 检查包围盒尺寸。青色叠层是参考站的 HD-1910。程序在 24 个正交方向中估计最佳配准，未检测输出轴。旋转视图核对输出轴与安装孔，必要时切换方向并按毫米调整偏移。若无法对齐，请关闭预览。
-3. 点击「应用到课程」。工作台把网格和变换写入浏览器 IndexedDB 后刷新，在含舵机的课程中使用本地模型。原始 STEP 无需上传。再次打开面板可恢复默认模型。
-4. 推荐使用固定的 localhost 端口。浏览器可能按本地文件路径隔离存储。大型 CAD 装配体可能需要较长的解析时间。
+所有含舵机的 3D 课程自动加载 HD-1910-C001 详细模型，无需提供文件。点击零件库中的舵机编号，或在爆炸图中点选舵机，即可单独放大、旋转观察输出轴和安装孔。点击「返回拼装」继续原步骤。若详细模型加载失败，零件库会提示正在使用 XL330 占位件。
 
 ## 课程
 
@@ -36,7 +33,7 @@
 
 同一浏览器能读取旧版进度时，06 版中已装完摄像头三件的进度会自动折算。只装了一部分时，从摄像头总成这一步继续。
 
-头部课从参考站加载 radxa.glb 和 hat.glb，任一失败时成对使用仿真占位板。机身课从 imu2.glb 加载 IMU，失败时使用示意板。HUB、香蕉板和 ToF 使用简化几何体，位置参考接线图。未导入本地模型时配件课采用 XL330 占位舵机。练习用于识别零件和相对位置，未验证实际装配顺序、走线和安装公差。
+头部课从参考站加载 radxa.glb 和 hat.glb，任一失败时成对使用仿真占位板。机身课从 imu2.glb 加载 IMU，失败时使用示意板。HUB、香蕉板和 ToF 使用简化几何体，位置参考接线图。练习用于识别零件和相对位置，未验证实际装配顺序、走线和安装公差。
 
 ## 练习方法
 
@@ -53,5 +50,5 @@
 
 - [CAD 项目装配说明](https://github.com/fanhao375/microduck-replica-cad) 提供了对角分步预紧的原则。
 
-- 运行时从 [fanhao375 的接线图](https://fanhao375.github.io/microduck-replica/wiring3d/) 加载 duck-mech.glb 和 duck.json。[来源说明](https://github.com/fanhao375/microduck-replica/tree/main/docs/wiring3d) 标注机械模型来自 Pollen Robotics Microduck（Apache-2.0）。整机课保留仿真模型中的舵机和电路板占位件。舵机定位课额外加载参考站的 hd1910.glb（飞特 HD-1910-C001 STEP 转换），按参考站的坐标变换对齐输出轴，仅供观察。
+- 运行时从 [fanhao375 的接线图](https://fanhao375.github.io/microduck-replica/wiring3d/) 加载 duck-mech.glb 和 duck.json。[来源说明](https://github.com/fanhao375/microduck-replica/tree/main/docs/wiring3d) 标注机械模型来自 Pollen Robotics Microduck（Apache-2.0）。整机课保留仿真模型中的电路板占位件。所有含舵机的课程自动加载参考站的 hd1910.glb（飞特 HD-1910-C001 STEP 转换），按参考站的坐标变换对齐输出轴，仅供观察。
 - Three.js r174（MIT）及其加载器通过 jsDelivr 加载。外部资源不可用时请使用二维练习。
