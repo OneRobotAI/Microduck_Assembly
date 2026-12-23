@@ -68,8 +68,8 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　41</small>
-<span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　42</small>
+<span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
 <nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button><button>头部外设</button><button>机身与供电</button></nav><div id="wiring" hidden>
@@ -228,7 +228,7 @@ function readProgress(id,total){
  }catch{}
  return 0
 }
-const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,motors:15,bolts:4}
+const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,skateRight:7,skateLeft:7,motors:15,bolts:4}
 const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
 // Mechanical milestone, wiring lesson, first connection, count, caption.
 const assemblyWires={
@@ -946,7 +946,8 @@ async function buildWires(){
 
 async function start(){
 const bolts=course.value==='bolts'
- const hasServos=!bolts&&!['left','right'].includes(course.value)
+ const skate=['skateRight','skateLeft'].includes(course.value)
+ const hasServos=!skate&&!bolts&&!['left','right'].includes(course.value)
  const {T,OrbitControls,model,data,hd,load}=await loadRig(bolts,hasServos)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
  const canvas=$('section canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
@@ -1046,10 +1047,20 @@ const bolts=course.value==='bolts'
    const twins=records.filter(row=>row.mesh===g.mesh)
    return (accessoryNames[g.mesh]||g.mesh)+(twins.length>1?' · '+(twins.indexOf(g)+1):'')
  }
- const side=motors||bolts||kit?'':course.value
+ const side=skate?(course.value==='skateRight'?'right':'left'):motors||bolts||kit?'':course.value
  const ids=chains.flat()
- const labels=kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
- const tips=kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
+ let rollers=skate
+ if(legLesson||!course.value){
+   try{rollers=localStorage.getItem('md-skate')==='yes'}catch{}
+   const option=document.createElement('label'),toggle=document.createElement('input')
+   toggle.type='checkbox';toggle.checked=rollers
+   option.style.cssText='display:block;margin:10px 0'
+   option.append(toggle,' 轮滑脚（示意）')
+   $('#take').before(option)
+   toggle.onchange=()=>{try{localStorage.setItem('md-skate',toggle.checked?'yes':'no')}catch{}location.reload()}
+ }
+ const labels=skate?['踝部轴承','脚板','通用滑轮支架','前轮轴承 6×12×3','前轮 TPU 合体轮胎','后轮轴承 6×12×3','后轮 TPU 合体轮胎']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
+ const tips=skate?['先把轴承对准踝架的圆孔。','将脚板与踝架对齐，底面朝下。','将通用滑轮支架对准脚板底面。左右脚使用同款支架。','将前轮轴承对准前轴中心。','将 TPU 合体轮胎的中心孔与前轮轴承对齐。','将第二颗轴承对准后轴。','装入后轮，旋转视角检查前后轮的位置。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
    for(let i=0;i<2;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+'三颗舵机装好后再扣支架。'
@@ -1145,7 +1156,7 @@ const bolts=course.value==='bolts'
    refresh()
  }
  $('progress').max=total
- $('aside b').textContent=kit?kit[0]:bolts?'四孔板 · 对角对位':motors?'15 颗舵机 · 定位练习':side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
+ $('aside b').textContent=skate?(side==='right'?'右':'左')+'脚轮滑 · 示意':kit?kit[0]:bolts?'四孔板 · 对角对位':motors?'15 颗舵机 · 定位练习':side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
  $('aside nav').insertAdjacentHTML('afterend','<div id="explore"><button id="toggle">查看爆炸图</button><div id="tools" hidden><p>展开距离 <output id="amount"></output></p><select id="inventory" aria-label="模型零件库"></select><input aria-label="展开距离" id="spread" type="range" value="65" min="0" max="100"></div></div>')
  const groups=Array.from({length:total+1},()=>new T.Group())
  scene.add(...groups)
@@ -1228,6 +1239,62 @@ function speakerModel(){
 }
  // Both neck plates share a mesh. Keep the normals at the rims separate from the flats.
  // Keep the shallow chamfers around the ankle holes separate from the side walls.
+ // Teaching geometry in millimetres. Align to the sole mounting face in each foot's frame.
+ function addSkate(g,group){
+   const floor=geometry.get(g.mesh)
+   floor.computeBoundingBox()
+   const bounds=floor.boundingBox,dims=bounds.getSize(new V())
+   const [thin,wide,long]=['x','y','z'].sort((a,b)=>dims[a]-dims[b])
+   const world=matrix(g).premultiply(frames[g.body])
+   const origin=bounds.getCenter(new V()).applyMatrix4(world)
+   const axis=k=>{const v=new V();v[k]=1;return v.transformDirection(world)}
+   const z=axis(thin),x=axis(long)
+   const plate=data.geoms.find(row=>row.body===g.body&&row.mesh.startsWith('foot_'))
+   const pg=geometry.get(plate.mesh);pg.computeBoundingBox()
+   const pc=pg.boundingBox.getCenter(new V()).applyMatrix4(matrix(plate).premultiply(frames[g.body]))
+   if(z.dot(pc.sub(origin))<0)z.negate()
+   if(x.x<0)x.negate()
+   const y=new V().crossVectors(z,x).normalize()
+   origin.addScaledVector(z,dims[thin]/2)
+   const basis=new T.Matrix4().makeBasis(x,y,z).setPosition(origin)
+   const length=dims[long]*1000,width=dims[wide]*1000
+   const radius=Math.min(14,length*.196),offset=length*.265
+   const carrier=new T.Group()
+   function part(root,geo,color,x,y,z,metal=0){
+     const obj=new T.Mesh(geo,new T.MeshStandardMaterial({color,metalness:metal,roughness:metal ? .34 : .58}))
+     obj.position.set(x,y,z);root.add(obj);return obj
+   }
+   function ring(root,inner,outer,depth,color,x,y,z,metal=0){
+     const b=Math.min(.42,(outer-inner)*.22,depth*.18)
+     const profile=[[inner,-depth/2+b],[inner+b,-depth/2],[outer-b,-depth/2],[outer,-depth/2+b],[outer,depth/2-b],[outer-b,depth/2],[inner+b,depth/2],[inner,depth/2-b],[inner,-depth/2+b]]
+     part(root,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),64),color,x,y,z,metal)
+   }
+   function mount(root,index,name){
+     root.userData.part=name;root.scale.setScalar(.001);root.applyMatrix4(basis)
+     groups[skate?index:group].add(root)
+   }
+   const orange=0xf29b23,steel=0xadbcca,black=0x263648
+   const h=-radius-5
+   part(carrier,new T.BoxGeometry(length*.91,width*.69,3),orange,0,0,-1.5)
+   for(const sign of [-1,1]){
+     const x=sign*offset,index=sign>0?3:5,tag=sign>0?'前':'后'
+     for(const side of [-1,1]){
+       const y=side*6.6
+       part(carrier,new T.BoxGeometry(13,2.4,-h-2),orange,x,y,(h-2)/2)
+       part(carrier,new T.CylinderGeometry(6.5,6.5,2.4,48),orange,x,y,h)
+       ring(carrier,1.35,3.6,1.1,steel,x,side*8.25,h,.6)
+     }
+     part(carrier,new T.CylinderGeometry(3,3,16,48),steel,x,0,h,.55)
+     const bearing=new T.Group(),wheel=new T.Group()
+     ring(bearing,3,6,3,steel,x,0,h,.65)
+     for(const s of [-1,1])ring(bearing,3.7,5.4,.22,black,x,s*1.52,h)
+     ring(wheel,6,radius,9,0xffc22c,x,0,h)
+     for(const s of [-1,1])ring(wheel,6.5,7.2,.45,0xec941e,x,4.5*s,h)
+     mount(bearing,index,tag+'轮轴承 6×12×3')
+     mount(wheel,index+1,tag+'轮 TPU 合体轮胎')
+   }
+   mount(carrier,2,'通用滑轮支架')
+ }
  const footParts=new Set(['ankle_left','ankle_right','foot_left','foot_right','sole_left','sole_right'])
  const creasedParts=new Set([...footParts,'leg','jaw','top_head_shell','bottom_head_shell','jaw_soft','noenoeil',
    'neck','neck_pitch','yaw_roll_motion','upper_leg_rigidity_plate','upper_leg_left','upper_leg_right'])
@@ -1239,7 +1306,8 @@ function speakerModel(){
    if(side&&g.body!=="ankle_"+side)continue
    const item=legLesson&&g.body===footBody?footBase:headYaw(g)?yawServo:cameraPart(g)?cameraBase:g
    if(kit&&!records.includes(item))continue
-   const group=kit?records.indexOf(item):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?7:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?8:g.mesh==='np_f970'?9:total
+   const group=skate&&g.mesh==='ankle_'+side?total:kit?records.indexOf(item):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?7:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?8:g.mesh==='np_f970'?9:total
+   if(rollers&&g.mesh.startsWith('sole_')){addSkate(g,group);continue}
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
    if(creasedParts.has(g.mesh)){
      if(!finishedGeometry.has(g.mesh))finishedGeometry.set(g.mesh,pivotNormals(geo,footParts.has(g.mesh)?28:38))
@@ -1389,7 +1457,7 @@ if(!course.value||motors){
  const bounds=new T.Box3()
  groups.forEach(g=>bounds.expandByObject(g))
  const center=bounds.getCenter(new V()),height=Math.max(...bounds.getSize(new V()).toArray())
- const directions=kit?[...steps3.map((_,i)=>{const a=i*2*Math.PI/total;return [.1*Math.sin(2*a),.65*Math.cos(a),.65*Math.sin(a)]}),[0,0,0]]:bolts?[[0,0,.52],[0,0,.52],[0,0,.52],[0,0,.52],[0,0,0]]:motors?[...ids.map((id,i)=>[0,id<20?-.5:id<30 ? .5:(i-12)*.2,id<30 ? .14*(2-id%10):.38]),[0,0,0]]:side?[[0,1,0],[0,0,-.42],[0,0,-.86],[0,0,0]]:[[0,-.38,0],[0,-.38,-.49],[0,-.38,-.22],[0,.38,0],[0,.38,-.49],[0,.38,-.22],[0,0,.24],[0,0,.54],[0,0,0],[-.4,0,.12],[0,0,0]]
+ const directions=skate?[[0,.42,0],[0,0,-.28],[0,0,-.64],[0,.45,-.65],[0,.93,-.65],[0,-.45,-.65],[0,-.93,-.65],[0,0,0]]:kit?[...steps3.map((_,i)=>{const a=i*2*Math.PI/total;return [.1*Math.sin(2*a),.65*Math.cos(a),.65*Math.sin(a)]}),[0,0,0]]:bolts?[[0,0,.52],[0,0,.52],[0,0,.52],[0,0,.52],[0,0,0]]:motors?[...ids.map((id,i)=>[0,id<20?-.5:id<30 ? .5:(i-12)*.2,id<30 ? .14*(2-id%10):.38]),[0,0,0]]:side?[[0,1,0],[0,0,-.42],[0,0,-.86],[0,0,0]]:[[0,-.38,0],[0,-.38,-.49],[0,-.38,-.22],[0,.38,0],[0,.38,-.49],[0,.38,-.22],[0,0,.24],[0,0,.54],[0,0,0],[-.4,0,.12],[0,0,0]]
  const names=[...(legLesson?steps3.map(label):!course.value?['右大腿','右脚','右小腿','左大腿','左脚','左小腿',...labels.slice(6)]:labels),kit?label(records[total]):bolts?'练习板':motors?'机身参考':side?'踝架':'躯干']
  let exploring=false,selected=-1
  const inventory=$('#inventory')
@@ -1769,7 +1837,7 @@ if(!course.value||motors){
      orbit.update();draw();return
    }
    orbit.target.copy(center)
-   camera.position.copy(center).addScaledVector((legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(2.3,(kit?4:side?3.6:2.65)/camera.aspect))
+   camera.position.copy(center).addScaledVector((skate?new V(.45,-1,-.42):legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(skate?2.75:2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
  const jumpers=new Map()
@@ -1919,7 +1987,10 @@ if(!course.value||motors){
      g.visible=isolated()?i===range[1]||(i>=range[0]&&i<=n):i<=n||i===total
      g.position.set(0,0,0)
      if(i===n&&i<total){
-       if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
+       if(skate){
+         const mid=new T.Box3().setFromObject(ghosts[i]).getCenter(new V())
+         g.position.subVectors(center,mid).addScaledVector(new V(1,.45,0).normalize(),height*.77)
+       }else if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
        else if(isolated()){
          const fixed=stageBox()
          const part=new T.Box3().setFromObject(ghosts[n])
