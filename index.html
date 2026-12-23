@@ -65,8 +65,10 @@ main.studio section{min-width:0}
 #wireSteps div{padding:9px;border-radius:8px;font-size:14px}
 #wireHint{background:#eaf6f4;color:#006959;padding:12px;min-height:76px;line-height:1.6;border-radius:12px;margin-bottom:12px}
 @media(max-width:720px){#wiring:not([hidden]){grid-template-columns:1fr;gap:4px}#wireSteps{display:none}#wireHint{min-height:0;margin:6px 0}#lab.wide{padding:10px}#tabs button{padding:7px}}
+#lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
+#wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　30</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　31</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -228,12 +230,31 @@ function readProgress(id,total){
 }
 const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,motors:15,bolts:4}
 const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
+// Mechanical milestone, wiring lesson, first connection, count, caption.
+const assemblyWires={
+ rightLeg:[[13,0,2,3,'右腿舵机串']],
+ leftLeg:[[13,1,2,3,'左腿舵机串']],
+ collar:[[5,2,1,1,'颈部 30 → 31']],
+ face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控与 ToF'],[11,2,5,1,'33 号接 HAT'],[12,4,3,1,'扬声器']],
+ body:[[9,5,0,2,'IMU 与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
+ '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部'],[10,5,2,1,'电池触点']]
+}
+const wireMemory=new Map()
+function wired(id){
+ if(wireMemory.has(id))return wireMemory.get(id)
+ try{return Number(localStorage.getItem('assembly-wires-1-'+id))||0}catch{return 0}
+}
+function saveWired(id,value){
+ wireMemory.set(id,value)
+ try{localStorage.setItem('assembly-wires-1-'+id,value)}catch{}
+}
+function wireTotal(id){return (assemblyWires[id]||[]).reduce((sum,row)=>sum+row[3],0)}
 function updateMenu(current,limit){
  let count=0
  for(const {option,name,id} of menu){
    const live=id===course.value&&current!==undefined
    const size=live?limit:lessonSizes[id]
-   const done=(live?current:readProgress(id,size))===size
+   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)
    if(done)count++
    option.textContent=name+(done?'  ✓ 已完成':'')
  }
@@ -415,7 +436,7 @@ const wireRoutes=chains.map((chain,i)=>chain.map((id,k)=>[k?chain[k-1]:'HUB',id]
 wireRoutes[2].push([33,'HAT J14'])
 wireRoutes[4]=[['HAT','主控 40P'],['ToF','HAT J5'],['摄像头','主控 CSI'],['扬声器','HAT J1']]
 wireRoutes[5]=[['IMU','HUB 背面'],['香蕉板','HUB J3'],['NP-F550','香蕉板']]
-let wireApp,wireLoading
+let wireApp,wireLoading,guide=null
 const lab=$('#lab')
 async function openWires(){
  const i=Number(lab.dataset.tab)
@@ -522,7 +543,7 @@ async function buildWires(){
  const base=id=>typeof id==='string'?id.split(' ')[0]:id
  const point=id=>ports.get(base(id))
  const name=id=>typeof id==='number'?id+' '+joint(id):id
- let tab,route,n,w,h,drag,handle,target
+ let tab,route,n,w,h,drag,handle,target,offset=0
  const hint=$('#wireHint'),back=$('#wireBack')
  function cancel(){drag=null;orbit.enabled=true;canvas.style.cursor='grab'}
  function home(){
@@ -535,23 +556,28 @@ async function buildWires(){
    camera.aspect=w/h;camera.updateProjectionMatrix()
    const box=new T.Box3()
    if(leads[tab]&&route[n]){
-     for(const port of leads[tab][n])box.expandByPoint(port.p)
+     for(const port of leads[tab][offset+n])box.expandByPoint(port.p)
      for(const id of route[n])box.expandByPoint(point(id))
    }else for(const id of route.flat())box.expandByPoint(point(id))
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=leads[tab]?.[n]?.[1]
+   const socketView=leads[tab]?.[offset+n]?.[1]
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
  }
  function update(){
    cancel()
+   if(guide){
+     saveWired(guide.id,guide.start+n)
+     $('#closeLab').textContent=n===route.length?'完成并继续':'稍后继续'
+   }else{
    try{localStorage.setItem('md-wire-1-'+tab,n)}catch{}
    const button=$('#tabs').children[tab]
    button.textContent=button.textContent.replace(/ ✓$/,'')+(n===route.length?' ✓':'')
-   $('#wireCount').textContent=n===route.length?'✓ 已完成':('已插接 '+n+' / '+route.length)
+   }
+   $('#wireCount').textContent=(guide?guide.title+' · ':'')+(n===route.length?'✓ 已完成':('已插接 '+n+' / '+route.length))
    back.disabled=!n
    $('#wireSteps').replaceChildren(...route.map(([a,b],k)=>{
      const row=document.createElement('div')
@@ -579,7 +605,7 @@ async function buildWires(){
    return {...screen(port.p),tail:screen(port.tail)}
  }
  function ends(k){
-   return leads[tab]?leads[tab][k].map(terminal):route[k].map(id=>screen(point(id)))
+   return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
  }
  function circle(p,r,fill,stroke='#fff'){
    ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI)
@@ -666,7 +692,13 @@ async function buildWires(){
  back.onclick=()=>{if(n){n--;update()}}
  $('#wireHome').onclick=home
  return {cancel,show(i){
-   tab=i;route=wireRoutes[i];n=0
+   tab=i;route=wireRoutes[i];n=0;offset=0
+   if(guide){
+     offset=guide.offset
+     route=route.slice(offset,offset+guide.count)
+     n=wired(guide.id)-guide.start
+     update();return
+   }
    try{const saved=Number(localStorage.getItem('md-wire-1-'+i));if(Number.isInteger(saved)&&saved>=0&&saved<=route.length)n=saved}catch{}
    update()
  },reset(){n=0;update()}}
@@ -811,12 +843,39 @@ const bolts=course.value==='bolts'
  const total=labels.length
  let powered=false
  $('aside nav').insertAdjacentHTML('beforeend','<button id="wireLeg" hidden>开始接线练习</button><button id="power" hidden>模拟上电</button>')
- $('#wireLeg').onclick=()=>{
-   $('#tabs').children[course.value==='leftLeg'?1:0].click()
+ const id=course.value
+ let count=0
+ const tasks=(assemblyWires[id]||[]).map(([at,tab,offset,length,title])=>{
+   const start=count
+   count+=length
+   if(id==='face'||id==='body'){
+     const mesh=id==='body'?(at===9?'hub':'np_f970'):({10:'pcb__raspberry_pi_zero_2_w',11:'elec_rpi_robot_hat_pcb',12:'speaker'})[at]
+     if(mesh)at=steps3.findIndex(row=>row.mesh===mesh)+1||at
+   }else if(id)at=total
+   return {id,at,tab,offset,count:length,title,start}
+ })
+ function pending(){return tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)}
+ function connect(){
+   const task=pending()
+   if(!task||lab.open)return
+   guide=task
+   lab.classList.add('guided')
+   $('#closeLab').textContent='稍后继续'
+   $('#tabs').children[task.tab].click()
    $('#openLab').click()
  }
+ $('#wireLeg').onclick=connect
+ lab.addEventListener('close',()=>{
+   if(!guide)return
+   const finished=wired(id)===guide.start+guide.count
+   guide=null
+   lab.classList.remove('guided')
+   $('#closeLab').textContent='关闭 ×'
+   refresh();home()
+   if(finished&&pending())connect()
+ })
  $('#power').onclick=()=>{
-   if(course.value||exploring||n!==total)return
+   if(pending()||course.value||exploring||n!==total)return
    powered=!powered
    refresh()
  }
@@ -1486,8 +1545,10 @@ if(!course.value||motors){
  function refresh(){
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
-   $('#wireLeg').hidden=!legLesson||exploring||n!==total
-   $('#power').hidden=Boolean(course.value)||exploring||n!==total
+   const task=pending()
+   $('#wireLeg').hidden=exploring||!task
+   if(task)powered=false
+   $('#power').hidden=!!task||Boolean(course.value)||exploring||n!==total
    $('#power').textContent=powered?'模拟断电':'模拟上电'
    take.disabled=exploring||n===total
    take.textContent=exploring?'观察模式':n===total?'✓ 本课已完成':'⠿ 拖入场景 · '+labels[n]
@@ -1525,7 +1586,7 @@ if(!course.value||motors){
    $('#hint').textContent=tips[n]||'旋转模型，检查各模块的连接关系。'
    status.textContent=n===total?'本课全部步骤已完成。':'拖动分离的模块，贴合青色轮廓后松手。'
    if(legLesson&&n===total){
-     $('#hint').textContent='三角挡板已装好，可以开始本侧腿的接线练习。'
+     $('#hint').textContent='三角挡板与腿部接线已完成。'
    }
    if(!course.value&&n===total){
      $('#hint').textContent='电池已装入。电源状态仅用于教学演示，不会控制实物。'
@@ -1536,6 +1597,31 @@ if(!course.value||motors){
    $('progress').value=n
    $('#undo').disabled=!n;$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
+   if(tasks.length){
+     const combined=total+count
+     $('progress').max=combined
+     $('progress').value=n+wired(id)
+     $('#count').textContent=(n+wired(id))+' / '+combined
+     const rows=[...$('ol').children]
+     for(const t of tasks.slice().reverse()){
+       const done=wired(id)>=t.start+t.count
+       const line=document.createElement('li')
+       line.className=done?'done':task===t?'active':''
+       line.textContent=(done?'✓ ':'↳ ')+'接线 · '+t.title
+       rows[t.at-1].after(line)
+     }
+     if(task){
+       if(rows[n])rows[n].className=''
+       for(const piece of moving(ghosts))if(piece)piece.visible=false
+       if(n<total)for(const piece of moving(groups))piece.visible=false
+       take.disabled=true;take.textContent='待接线 · '+task.title
+       $('#wireLeg').textContent='继续接线'
+       $('#title').textContent='接线 · '+task.title
+       $('#hint').textContent='完成本组插接后继续拼装。接线进度 '+(wired(id)-task.start)+' / '+task.count
+       status.textContent='点击「继续接线」，将黄色插头拖到青色接口。'
+       $('#demo').disabled=true
+     }
+   }
    const row=$('ol').querySelector?.('.active')
    if(row)$('ol').scrollTop=row.getBoundingClientRect().top-$('ol').getBoundingClientRect().top+$('ol').scrollTop-60
    try{localStorage.setItem(key,n)}catch{}
@@ -1549,7 +1635,7 @@ if(!course.value||motors){
  }
  canvas.addEventListener('pointerdown',e=>{
    if(exploring)return
-   if(n===total||drag||e.button!==0)return
+   if(pending()||n===total||drag||e.button!==0)return
    aim(e)
    const hit=ray.intersectObjects(moving(groups),true)[0]
    if(!hit)return
@@ -1591,7 +1677,7 @@ if(!course.value||motors){
    inspect(index===selected?-1:index)
  })
  take.onpointerdown=e=>{
-   if(exploring||drag||n===total||e.button!==0)return
+   if(pending()||exploring||drag||n===total||e.button!==0)return
    clearTimeout(preview)
    canvas.setPointerCapture(e.pointerId)
    const box=new T.Box3().setFromObject(ghosts[n])
@@ -1608,11 +1694,14 @@ if(!course.value||motors){
    const ok=track(e)
    if(ok)n++
    refresh();home()
+   if(ok&&pending())connect()
    if(!ok)status.textContent='请拖到青色轮廓，变绿后松手。'
  }
  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
- $('#undo').onclick=()=>{if(n)n--;refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;refresh();home()}}
+ $('#undo').onclick=()=>{if(n)n--
+   saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
+   refresh();home()}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
