@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　31</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　32</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -254,7 +254,7 @@ function updateMenu(current,limit){
  for(const {option,name,id} of menu){
    const live=id===course.value&&current!==undefined
    const size=live?limit:lessonSizes[id]
-   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)
+   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)&&(id!=='face'||wired('lead34')===1)
    if(done)count++
    option.textContent=name+(done?'  ✓ 已完成':'')
  }
@@ -475,7 +475,9 @@ async function buildWires(){
  function socket(p,normal){
    return {p,normal,tail:p.clone().addScaledVector(normal,.009)}
  }
+ let servoFrame34
  function servoSockets(id,frame){
+   if(id===34)servoFrame34=frame.clone()
    origins.set(id,new V().applyMatrix4(frame))
    const hdFrame=frame.clone().multiply(adapter)
    const normal=new V(0,0,-1).transformDirection(hdFrame)
@@ -540,6 +542,11 @@ async function buildWires(){
    if(index===2)edges.push([source,j14])
    return edges
  })
+ const in34=leads[2][2][1]
+ const pin34=sockets.get(34)[0]===in34?-.0066:.0066
+ const freeTip=in34.tail.clone().lerp(leads[2][2][0].p,.6)
+ const loose=socket(freeTip,freeTip.clone().sub(in34.tail).normalize().negate())
+ let preparing=false,joining=false
  const base=id=>typeof id==='string'?id.split(' ')[0]:id
  const point=id=>ports.get(base(id))
  const name=id=>typeof id==='number'?id+' '+joint(id):id
@@ -555,14 +562,14 @@ async function buildWires(){
    overlay.width=w*d;overlay.height=h*d;ctx.setTransform(d,0,0,d,0,0)
    camera.aspect=w/h;camera.updateProjectionMatrix()
    const box=new T.Box3()
-   if(leads[tab]&&route[n]){
+   if(preparing){box.expandByPoint(point(34));box.expandByPoint(loose.p)}else if(leads[tab]&&route[n]){
      for(const port of leads[tab][offset+n])box.expandByPoint(port.p)
      for(const id of route[n])box.expandByPoint(point(id))
    }else for(const id of route.flat())box.expandByPoint(point(id))
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=leads[tab]?.[offset+n]?.[1]
+   const socketView=preparing?in34:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -586,9 +593,19 @@ async function buildWires(){
      return row
    }))
    hint.textContent=route[n]?'拖动 '+name(route[n][0])+' 旁的黄色插头到 '+name(route[n][1])+' 的青色圆环，变绿后松手。':'✓ 本组接线完成。可旋转检查线路，或切换下一组。'
+   if(preparing){
+     hint.textContent=n?'已插好 34 号端。另一端留到头颈连接时接 31 号。':'装入头壳前，先把黄色线头拖到 34 号插口。另一端留给 31 号。'
+     if(n){
+       saveWired('pin34',pin34)
+       const local=freeTip.clone().applyMatrix4(servoFrame34.clone().invert())
+       for(const axis of ['x','y','z'])saveWired('tip'+axis.toUpperCase(),local[axis])
+     }
+   }
+   if(joining&&!n)hint.textContent='把 34 号预留的线头接到颈部 31 号舵机。'
    const focus=(route[n]||route.flat()).map(base),visible=route.flat().map(base)
    for(const [obj,id] of parts)obj.traverse(m=>{
      if(!m.isMesh)return
+     m.visible=!preparing||id===34
      const solid=focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
@@ -605,6 +622,8 @@ async function buildWires(){
    return {...screen(port.p),tail:screen(port.tail)}
  }
  function ends(k){
+   if(preparing)return [loose,in34].map(terminal)
+   if(joining&&k===0)return [in34,leads[2][2][0]].map(terminal)
    return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
  }
  function circle(p,r,fill,stroke='#fff'){
@@ -628,6 +647,11 @@ async function buildWires(){
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
    renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
+   if(guide?.id==='face'&&wired('lead34')&&tab===2){
+     const tip=terminal(loose)
+     cable(terminal(in34),tip,'#ffae32')
+     circle(tip,5,'#ffbf26')
+   }
    for(let k=0;k<n;k++){
      const [p,q]=ends(k)
      cable(p,q,tab===5?'#ff6557':tab===4?'#4cc9e8':'#ffae32')
@@ -650,7 +674,7 @@ async function buildWires(){
      ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
      return {x,y}
    }
-   handle=endpoint(src,sign,name(a)+(typeof a==='number'?' · 出':''),'#263e53')
+   handle=endpoint(src,sign,joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
    const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
@@ -692,10 +716,13 @@ async function buildWires(){
  back.onclick=()=>{if(n){n--;update()}}
  $('#wireHome').onclick=home
  return {cancel,show(i){
+   preparing=guide?.id==='lead34';joining=guide?.id===''&&i===2&&guide.offset===2
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
      route=route.slice(offset,offset+guide.count)
+     if(preparing)route=[['预留线',34]]
+     if(joining)route[0]=[34,31]
      n=wired(guide.id)-guide.start
      update();return
    }
@@ -708,7 +735,7 @@ async function start(){
 const bolts=course.value==='bolts'
  const hasServos=!bolts&&!['left','right'].includes(course.value)
  const {T,OrbitControls,model,data,hd,load}=await loadRig(bolts,hasServos)
- const {V,frames,geometry,matrix,servoModel}=rigParts(T,model,data,hd)
+ const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
  const canvas=$('section canvas'),renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true})
  renderer.setPixelRatio(Math.min(2,Math.max(1.5,devicePixelRatio)))
  const scene=new T.Scene(), camera=new T.PerspectiveCamera(35,1,.001,10)
@@ -854,7 +881,10 @@ const bolts=course.value==='bolts'
    }else if(id)at=total
    return {id,at,tab,offset,count:length,title,start}
  })
- function pending(){return tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)}
+ const pre34={id:'lead34',at:0,tab:2,offset:2,count:1,title:'34 号预插线 · 另一端留给 31 号',start:0}
+ function pending(){
+   if(id==='face'&&!wired('lead34'))return pre34
+   return tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)}
  function connect(){
    const task=pending()
    if(!task||lab.open)return
@@ -867,7 +897,7 @@ const bolts=course.value==='bolts'
  $('#wireLeg').onclick=connect
  lab.addEventListener('close',()=>{
    if(!guide)return
-   const finished=wired(id)===guide.start+guide.count
+   const finished=wired(guide.id)===guide.start+guide.count
    guide=null
    lab.classList.remove('guided')
    $('#closeLab').textContent='关闭 ×'
@@ -1542,7 +1572,29 @@ if(!course.value||motors){
    camera.position.copy(center).addScaledVector((legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
+ let jumper=null
+ function showJumper(){
+   if(id!=='face')return
+   const servo=groups[0].children.find(m=>m.userData.id===34)
+   if(!servo)return
+   if(!wired('lead34')){
+     if(jumper)servo.remove(jumper)
+     return
+   }
+   if(!jumper){
+     const start=new V(wired('pin34'),-.009,-.0205).applyMatrix4(adapter)
+     const exit=start.clone().addScaledVector(new V(0,0,-1).transformDirection(adapter),.009)
+     const end=new V(wired('tipX'),wired('tipY'),wired('tipZ'))
+     const curve=new T.CatmullRomCurve3([start,exit,end])
+     jumper=new T.Group()
+     jumper.add(new T.Mesh(new T.TubeGeometry(curve,24,.00085,8,false),new T.MeshStandardMaterial({color:0xff9826})))
+     const plug=new T.Mesh(new T.BoxGeometry(.005,.004,.003),new T.MeshStandardMaterial({color:0xffcf56}))
+     plug.position.copy(end);jumper.add(plug)
+   }
+   if(!jumper.parent)servo.add(jumper)
+ }
  function refresh(){
+   showJumper()
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
    const task=pending()
@@ -1595,14 +1647,20 @@ if(!course.value||motors){
    if(n>0&&n<total&&!groups[n-1].visible)status.textContent='✓ 已安装 '+names[n-1]+'。继续预装下一组零件。'
    $('#count').textContent=n+' / '+total
    $('progress').value=n
-   $('#undo').disabled=!n;$('#demo').disabled=n===total
+   $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count
+     const combined=total+count+Number(id==='face')
      $('progress').max=combined
-     $('progress').value=n+wired(id)
-     $('#count').textContent=(n+wired(id))+' / '+combined
+     $('progress').value=n+wired(id)+(id==='face'?wired('lead34'):0)
+     $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
+     if(id==='face'){
+       const first=document.createElement('li')
+       first.className=wired('lead34')?'done':'active'
+       first.textContent=(wired('lead34')?'✓ ':'')+'预插 34 号舵机线'
+       rows[0].before(first)
+     }
      for(const t of tasks.slice().reverse()){
        const done=wired(id)>=t.start+t.count
        const line=document.createElement('li')
@@ -1617,7 +1675,7 @@ if(!course.value||motors){
        take.disabled=true;take.textContent='待接线 · '+task.title
        $('#wireLeg').textContent='继续接线'
        $('#title').textContent='接线 · '+task.title
-       $('#hint').textContent='完成本组插接后继续拼装。接线进度 '+(wired(id)-task.start)+' / '+task.count
+       $('#hint').textContent='完成本组插接后继续拼装。接线进度 '+(wired(task.id)-task.start)+' / '+task.count
        status.textContent='点击「继续接线」，将黄色插头拖到青色接口。'
        $('#demo').disabled=true
      }
@@ -1699,9 +1757,10 @@ if(!course.value||motors){
  }
  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
  $('#undo').onclick=()=>{if(n)n--
+   else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face')saveWired('lead34',0);saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
@@ -1711,6 +1770,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
+ if(pending()===pre34&&!lab.open)connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
