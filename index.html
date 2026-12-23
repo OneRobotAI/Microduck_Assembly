@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　32</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　33</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -235,7 +235,7 @@ const assemblyWires={
  rightLeg:[[13,0,2,3,'右腿舵机串']],
  leftLeg:[[13,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
- face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控与 ToF'],[11,2,5,1,'33 号接 HAT'],[12,4,3,1,'扬声器']],
+ face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控与 ToF'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
  body:[[9,5,0,2,'IMU 与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
  '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部'],[10,5,2,1,'电池触点']]
 }
@@ -254,7 +254,7 @@ function updateMenu(current,limit){
  for(const {option,name,id} of menu){
    const live=id===course.value&&current!==undefined
    const size=live?limit:lessonSizes[id]
-   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)&&(id!=='face'||wired('lead34')===1)
+   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)&&(id!=='face'||(wired('lead34')===1&&wired('lead33')===1))
    if(done)count++
    option.textContent=name+(done?'  ✓ 已完成':'')
  }
@@ -353,7 +353,9 @@ svg.onpointerup=e=>{
  else{render();$('#msg').textContent='还没对齐，试着让零件和半透明轮廓重合。'}
 }
 svg.onlostpointercapture=e=>{if(drag?.id===e.pointerId)render()}
-$('#undo').onclick=()=>{if(n)n--;render()}
+$('#undo').onclick=()=>{
+   if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
+   else if(n)n--;render()}
 $('#reset').onclick=()=>{if(!n||confirm('清空本课进度？')){n=0;render()}}
 $('#demo').onclick=()=>{
  render()
@@ -475,9 +477,9 @@ async function buildWires(){
  function socket(p,normal){
    return {p,normal,tail:p.clone().addScaledVector(normal,.009)}
  }
- let servoFrame34
+ const servoFrames=new Map()
  function servoSockets(id,frame){
-   if(id===34)servoFrame34=frame.clone()
+   servoFrames.set(id,frame.clone())
    origins.set(id,new V().applyMatrix4(frame))
    const hdFrame=frame.clone().multiply(adapter)
    const normal=new V(0,0,-1).transformDirection(hdFrame)
@@ -542,11 +544,16 @@ async function buildWires(){
    if(index===2)edges.push([source,j14])
    return edges
  })
- const in34=leads[2][2][1]
- const pin34=sockets.get(34)[0]===in34?-.0066:.0066
- const freeTip=in34.tail.clone().lerp(leads[2][2][0].p,.6)
- const loose=socket(freeTip,freeTip.clone().sub(in34.tail).normalize().negate())
- let preparing=false,joining=false
+ function reserve(id,port,destination){
+   const tip=port.tail.clone().lerp(destination.p,.6)
+   const loose=socket(tip,port.tail.clone().sub(tip).normalize())
+   return {id,port,loose,destination,pin:sockets.get(id)[0]===port?-.0066:.0066}
+ }
+ const reserves={
+   lead34:reserve(34,leads[2][2][1],leads[2][2][0]),
+   lead33:reserve(33,leads[2][5][0],leads[2][5][1])
+ }
+ let preparing,joining=false,finishHat=false
  const base=id=>typeof id==='string'?id.split(' ')[0]:id
  const point=id=>ports.get(base(id))
  const name=id=>typeof id==='number'?id+' '+joint(id):id
@@ -562,14 +569,14 @@ async function buildWires(){
    overlay.width=w*d;overlay.height=h*d;ctx.setTransform(d,0,0,d,0,0)
    camera.aspect=w/h;camera.updateProjectionMatrix()
    const box=new T.Box3()
-   if(preparing){box.expandByPoint(point(34));box.expandByPoint(loose.p)}else if(leads[tab]&&route[n]){
+   if(preparing){box.expandByPoint(point(preparing.id));box.expandByPoint(preparing.loose.p)}else if(leads[tab]&&route[n]){
      for(const port of leads[tab][offset+n])box.expandByPoint(port.p)
      for(const id of route[n])box.expandByPoint(point(id))
    }else for(const id of route.flat())box.expandByPoint(point(id))
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=preparing?in34:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
+   const socketView=preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -594,18 +601,24 @@ async function buildWires(){
    }))
    hint.textContent=route[n]?'拖动 '+name(route[n][0])+' 旁的黄色插头到 '+name(route[n][1])+' 的青色圆环，变绿后松手。':'✓ 本组接线完成。可旋转检查线路，或切换下一组。'
    if(preparing){
-     hint.textContent=n?'已插好 34 号端。另一端留到头颈连接时接 31 号。':'装入头壳前，先把黄色线头拖到 34 号插口。另一端留给 31 号。'
+     const {id,pin,loose,destination}=preparing
+     const label=id===33?'HAT J14':'颈部 31 号'
+     hint.textContent=(n?'已插好 '+id+' 号端。':'先将黄色线头拖到 '+id+' 号的青色插口。')+'另一端留给 '+label+'。'
      if(n){
-       saveWired('pin34',pin34)
-       const local=freeTip.clone().applyMatrix4(servoFrame34.clone().invert())
-       for(const axis of ['x','y','z'])saveWired('tip'+axis.toUpperCase(),local[axis])
+       saveWired('pin'+id,pin)
+       const inverse=servoFrames.get(id).clone().invert()
+       for(const [key,p] of [[id===34?'tip':'tip33',loose.p],['socket'+id,destination.p]]){
+         const local=p.clone().applyMatrix4(inverse)
+         for(const axis of ['x','y','z'])saveWired(key+axis.toUpperCase(),local[axis])
+       }
      }
    }
+   if(finishHat&&!n)hint.textContent='将 33 号舵机预留的线头拖到 HAT J14。'
    if(joining&&!n)hint.textContent='把 34 号预留的线头接到颈部 31 号舵机。'
    const focus=(route[n]||route.flat()).map(base),visible=route.flat().map(base)
    for(const [obj,id] of parts)obj.traverse(m=>{
      if(!m.isMesh)return
-     m.visible=!preparing||id===34
+     m.visible=!preparing||id===preparing.id
      const solid=focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
@@ -622,8 +635,8 @@ async function buildWires(){
    return {...screen(port.p),tail:screen(port.tail)}
  }
  function ends(k){
-   if(preparing)return [loose,in34].map(terminal)
-   if(joining&&k===0)return [in34,leads[2][2][0]].map(terminal)
+   if(preparing)return [preparing.loose,preparing.port].map(terminal)
+   if(joining&&k===0)return [reserves.lead34.port,leads[2][2][0]].map(terminal)
    return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
  }
  function circle(p,r,fill,stroke='#fff'){
@@ -647,10 +660,13 @@ async function buildWires(){
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
    renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
-   if(guide?.id==='face'&&wired('lead34')&&tab===2){
-     const tip=terminal(loose)
-     cable(terminal(in34),tip,'#ffae32')
-     circle(tip,5,'#ffbf26')
+   if(guide?.id==='face'&&tab===2){
+     for(const [key,r] of Object.entries(reserves)){
+       if(!wired(key)||r.id===33&&finishHat)continue
+       const tip=terminal(r.loose)
+       cable(terminal(r.port),tip,'#ffae32')
+       circle(tip,5,'#ffbf26')
+     }
    }
    for(let k=0;k<n;k++){
      const [p,q]=ends(k)
@@ -674,11 +690,15 @@ async function buildWires(){
      ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
      return {x,y}
    }
-   handle=endpoint(src,sign,joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
+   handle=endpoint(src,sign,finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
    const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
      handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
+   if(finishHat){
+     const tip=terminal(reserves.lead33.loose)
+     if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>52&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
+   }
    const plug=near()?target:drag||handle
    cable(src,plug,'#ffbb35')
    circle(target,dst.tail?14:19,near()?'#21c581':'#96eee7aa','#00796f')
@@ -716,12 +736,12 @@ async function buildWires(){
  back.onclick=()=>{if(n){n--;update()}}
  $('#wireHome').onclick=home
  return {cancel,show(i){
-   preparing=guide?.id==='lead34';joining=guide?.id===''&&i===2&&guide.offset===2
+   preparing=reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
      route=route.slice(offset,offset+guide.count)
-     if(preparing)route=[['预留线',34]]
+     if(preparing)route=[['预留线',preparing.id]]
      if(joining)route[0]=[34,31]
      n=wired(guide.id)-guide.start
      update();return
@@ -882,8 +902,10 @@ const bolts=course.value==='bolts'
    return {id,at,tab,offset,count:length,title,start}
  })
  const pre34={id:'lead34',at:0,tab:2,offset:2,count:1,title:'34 号预插线 · 另一端留给 31 号',start:0}
+ const pre33={id:'lead33',at:1,tab:2,offset:5,count:1,title:'33 号预插线 · 另一端留给 HAT J14',start:0}
  function pending(){
    if(id==='face'&&!wired('lead34'))return pre34
+   if(id==='face'&&n>=1&&!wired('lead33'))return pre33
    return tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)}
  function connect(){
    const task=pending()
@@ -1572,21 +1594,26 @@ if(!course.value||motors){
    camera.position.copy(center).addScaledVector((legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
- let jumper=null
- function showJumper(){
+ const jumpers=new Map()
+ function showJumper(num){
    if(id!=='face')return
-   const servo=groups[0].children.find(m=>m.userData.id===34)
+   const servo=groups[num===34?0:1].children.find(m=>m.userData.id===num)
    if(!servo)return
-   if(!wired('lead34')){
-     if(jumper)servo.remove(jumper)
+   const connected=num===33&&wired(id)>=6
+   const key=num===34?'tip':connected?'socket33':'tip33'
+   let jumper=jumpers.get(key)
+   if(num===33)jumpers.get(connected?'tip33':'socket33')?.removeFromParent()
+   if(!wired('lead'+num)){
+     jumper?.removeFromParent()
      return
    }
    if(!jumper){
-     const start=new V(wired('pin34'),-.009,-.0205).applyMatrix4(adapter)
+     const start=new V(wired('pin'+num),-.009,-.0205).applyMatrix4(adapter)
      const exit=start.clone().addScaledVector(new V(0,0,-1).transformDirection(adapter),.009)
-     const end=new V(wired('tipX'),wired('tipY'),wired('tipZ'))
+     const end=new V(wired(key+'X'),wired(key+'Y'),wired(key+'Z'))
      const curve=new T.CatmullRomCurve3([start,exit,end])
      jumper=new T.Group()
+     jumpers.set(key,jumper)
      jumper.add(new T.Mesh(new T.TubeGeometry(curve,24,.00085,8,false),new T.MeshStandardMaterial({color:0xff9826})))
      const plug=new T.Mesh(new T.BoxGeometry(.005,.004,.003),new T.MeshStandardMaterial({color:0xffcf56}))
      plug.position.copy(end);jumper.add(plug)
@@ -1594,7 +1621,7 @@ if(!course.value||motors){
    if(!jumper.parent)servo.add(jumper)
  }
  function refresh(){
-   showJumper()
+   showJumper(34);showJumper(33)
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
    const task=pending()
@@ -1650,9 +1677,9 @@ if(!course.value||motors){
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count+Number(id==='face')
+     const combined=total+count+2*Number(id==='face')
      $('progress').max=combined
-     $('progress').value=n+wired(id)+(id==='face'?wired('lead34'):0)
+     $('progress').value=n+wired(id)+(id==='face'?wired('lead34')+wired('lead33'):0)
      $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
      if(id==='face'){
@@ -1660,6 +1687,10 @@ if(!course.value||motors){
        first.className=wired('lead34')?'done':'active'
        first.textContent=(wired('lead34')?'✓ ':'')+'预插 34 号舵机线'
        rows[0].before(first)
+       const second=document.createElement('li')
+       second.className=wired('lead33')?'done':task===pre33?'active':''
+       second.textContent=(wired('lead33')?'✓ ':'')+'预插 33 号舵机线 · 留给 HAT J14'
+       rows[1].before(second)
      }
      for(const t of tasks.slice().reverse()){
        const done=wired(id)>=t.start+t.count
@@ -1760,7 +1791,7 @@ if(!course.value||motors){
    else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face')saveWired('lead34',0);saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face'){saveWired('lead34',0);saveWired('lead33',0)}saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
@@ -1770,7 +1801,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
- if(pending()===pre34&&!lab.open)connect()
+ if([pre34,pre33].includes(pending())&&!lab.open)connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
