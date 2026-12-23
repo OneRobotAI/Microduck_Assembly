@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　42</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　43</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -1049,18 +1049,102 @@ const bolts=course.value==='bolts'
  }
  const side=skate?(course.value==='skateRight'?'right':'left'):motors||bolts||kit?'':course.value
  const ids=chains.flat()
+ const stlNames=['TPU滑轮','右滑轮连接','左滑轮连接','右滑轮底板','左滑轮底板']
+ let customSkates=null
+ if(skate||legLesson||!course.value){
+   const panel=document.createElement('details'),title=document.createElement('summary')
+   panel.open=skate
+   panel.style.cssText='margin:12px 0;font-size:13px;line-height:1.6;overflow-wrap:anywhere'
+   title.textContent='导入轮滑 STL';title.style.cursor='pointer'
+   const pick=document.createElement('input'),info=document.createElement('div'),restore=document.createElement('button')
+   pick.type='file';pick.multiple=true;pick.accept='.stl';pick.style.maxWidth='100%'
+   restore.textContent='恢复示意模型';restore.hidden=true
+   info.textContent='一次选择 TPU滑轮、左右滑轮连接、左右滑轮底板共 5 个 STL。仅保存在本浏览器。'
+   panel.append(title,info,pick,restore);$('#take').before(panel)
+   function cache(value){
+     return new Promise((resolve,reject)=>{
+       const req=indexedDB.open('microduck-local-skates',1)
+       req.onupgradeneeded=()=>req.result.createObjectStore('models')
+       req.onerror=()=>reject(req.error)
+       req.onsuccess=()=>{
+         const db=req.result,tx=db.transaction('models',value===undefined?'readonly':'readwrite')
+         const table=tx.objectStore('models')
+         const op=value===undefined?table.get('kit'):value===null?table.delete('kit'):table.put(value,'kit')
+         tx.oncomplete=()=>{db.close();resolve(op.result)}
+         tx.onabort=()=>{db.close();reject(tx.error)}
+       }
+     })
+   }
+   async function decode(buffers){
+     const {STLLoader}=await import('three/addons/loaders/STLLoader.js')
+     const loader=new STLLoader()
+     return buffers.map((buf,i)=>{
+       const geo=loader.parse(buf)
+       geo.computeBoundingBox()
+       const dims=geo.boundingBox.getSize(new V())
+       const [thin,mid,long]=['x','y','z'].sort((a,b)=>dims[a]-dims[b])
+       if(!(dims[thin]>0&&dims[long]<1000&&geo.attributes.position.count>=12))throw Error(stlNames[i]+' 尺寸异常，请检查毫米单位')
+       // Orient the thin axis of the tire and link along the axle, and the plate thickness vertically.
+       const unit=k=>{const v=new V();v[k]=1;return v}
+       const x=unit(long),z=i>2?unit(thin):new V().crossVectors(x,unit(thin))
+       const y=new V().crossVectors(z,x)
+       geo.center().applyMatrix4(new T.Matrix4().makeBasis(x,y,z).transpose())
+       geo.computeVertexNormals();geo.computeBoundingBox()
+       return {geo,size:geo.boundingBox.getSize(new V())}
+     })
+   }
+   pick.disabled=true
+   try{
+     const saved=await cache()
+     if(saved){
+       restore.hidden=false
+       customSkates=await decode(saved)
+       title.textContent='轮滑 STL · 已载入 5 件'
+       info.textContent='按毫米原尺寸显示，朝向与孔位为估算。'+customSkates.map(({size},i)=>stlNames[i]+' '+size.toArray().map(v=>v.toFixed(1)).join('×')).join('，')
+     }
+   }catch(e){panel.open=true;info.textContent='读取失败，请检查浏览器存储或重新选择文件。'+e.message}
+   pick.disabled=false
+   pick.onchange=async()=>{
+     const files=Array.from(pick.files)
+     if(!files.length)return
+     pick.disabled=true
+     try{
+       const selected=stlNames.map(name=>{
+         const f=files.find(f=>f.name.normalize('NFC').replace(/\.stl$/i,'')===name)
+         if(!f)throw Error('缺少 '+name+'.stl，请重新选择全部五件。')
+         return f
+       })
+       info.textContent='正在读取轮滑模型…'
+       const buffers=await Promise.all(selected.map(f=>f.arrayBuffer()))
+       const parsed=await decode(buffers)
+       parsed.forEach(m=>m.geo.dispose())
+       await cache(buffers)
+       localStorage.setItem('md-skate','yes');location.reload()
+     }catch(e){info.textContent=e.message;pick.value='';pick.disabled=false}
+   }
+   restore.onclick=async()=>{try{await cache(null);location.reload()}catch(e){info.textContent=e.message}}
+ }
  let rollers=skate
  if(legLesson||!course.value){
    try{rollers=localStorage.getItem('md-skate')==='yes'}catch{}
    const option=document.createElement('label'),toggle=document.createElement('input')
    toggle.type='checkbox';toggle.checked=rollers
    option.style.cssText='display:block;margin:10px 0'
-   option.append(toggle,' 轮滑脚（示意）')
+   option.append(toggle,customSkates?' 轮滑脚（本地 STL）':' 轮滑脚（示意）')
    $('#take').before(option)
    toggle.onchange=()=>{try{localStorage.setItem('md-skate',toggle.checked?'yes':'no')}catch{}location.reload()}
  }
  const labels=skate?['踝部轴承','脚板','通用滑轮支架','前轮轴承 6×12×3','前轮 TPU 合体轮胎','后轮轴承 6×12×3','后轮 TPU 合体轮胎']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
+ if(skate&&customSkates){
+   const prefix=side==='right'?'右':'左'
+   labels[1]=prefix+'滑轮底板';labels[2]=prefix+'滑轮连接件'
+   labels[4]='前轮 TPU 滑轮';labels[6]='后轮 TPU 滑轮'
+ }
  const tips=skate?['先把轴承对准踝架的圆孔。','将脚板与踝架对齐，底面朝下。','将通用滑轮支架对准脚板底面。左右脚使用同款支架。','将前轮轴承对准前轴中心。','将 TPU 合体轮胎的中心孔与前轮轴承对齐。','将第二颗轴承对准后轴。','装入后轮，旋转视角检查前后轮的位置。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
+ if(skate&&customSkates){
+   tips[1]='将'+labels[1]+'与踝架对齐。'
+   tips[2]='把'+labels[2]+'装到底板下方，检查前后轴孔。'
+ }
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
    for(let i=0;i<2;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+'三颗舵机装好后再扣支架。'
@@ -1156,7 +1240,7 @@ const bolts=course.value==='bolts'
    refresh()
  }
  $('progress').max=total
- $('aside b').textContent=skate?(side==='right'?'右':'左')+'脚轮滑 · 示意':kit?kit[0]:bolts?'四孔板 · 对角对位':motors?'15 颗舵机 · 定位练习':side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
+ $('aside b').textContent=skate?(side==='right'?'右':'左')+(customSkates?'脚轮滑 · STL':'脚轮滑 · 示意'):kit?kit[0]:bolts?'四孔板 · 对角对位':motors?'15 颗舵机 · 定位练习':side?(side==='left'?'左':'右')+'脚 · 零件练习':'整机 · 模块练习'
  $('aside nav').insertAdjacentHTML('afterend','<div id="explore"><button id="toggle">查看爆炸图</button><div id="tools" hidden><p>展开距离 <output id="amount"></output></p><select id="inventory" aria-label="模型零件库"></select><input aria-label="展开距离" id="spread" type="range" value="65" min="0" max="100"></div></div>')
  const groups=Array.from({length:total+1},()=>new T.Group())
  scene.add(...groups)
@@ -1274,6 +1358,31 @@ function speakerModel(){
      groups[skate?index:group].add(root)
    }
    const orange=0xf29b23,steel=0xadbcca,black=0x263648
+   if(customSkates){
+     const right=g.mesh==='sole_right',prefix=right?'右':'左'
+     const tire=customSkates[0],link=customSkates[right?1:2],base=customSkates[right?3:4]
+     const top=(pc.dot(z)-dims[thin]/2)*1000
+     const bottom=top-base.size.z/2
+     function component(model,index,label,color,x,height){
+       const root=new T.Group()
+       part(root,model.geo,color,x,0,height)
+       mount(root,index,label)
+     }
+     component(base,1,prefix+'滑轮底板',0xffb424,0,top)
+     component(link,2,prefix+'滑轮连接件',orange,0,bottom-link.size.z/2)
+     const r=tire.size.x/2
+     const spacing=Math.max(r+.5,link.size.x/2-Math.min(7,link.size.z*.35))
+     const axle=bottom-Math.max(r+.6,link.size.z-Math.min(7,link.size.z*.35))
+     for(const sign of [1,-1]){
+       const tag=sign>0?'前':'后',index=sign>0?3:5,x=sign*spacing
+       const bearing=new T.Group()
+       ring(bearing,3,6,3,steel,x,0,axle,.6)
+       for(const k of [-1,1])ring(bearing,3.7,5.4,.2,black,x,k*1.5,axle)
+       mount(bearing,index,tag+'轮轴承 6×12×3')
+       component(tire,index+1,tag+'轮 TPU 滑轮',0x39c9bb,x,axle)
+     }
+     return
+   }
    const h=-radius-5
    part(carrier,new T.BoxGeometry(length*.91,width*.69,3),orange,0,0,-1.5)
    for(const sign of [-1,1]){
@@ -1307,6 +1416,7 @@ function speakerModel(){
    const item=legLesson&&g.body===footBody?footBase:headYaw(g)?yawServo:cameraPart(g)?cameraBase:g
    if(kit&&!records.includes(item))continue
    const group=skate&&g.mesh==='ankle_'+side?total:kit?records.indexOf(item):motors?(g.mesh==='xl330'?ids.indexOf(motor(g)):total):side?["seeed_bearing__configuration_default","foot_"+side,"sole_"+side,"ankle_"+side].indexOf(g.mesh):headYaw(g)?7:idx>=0?idx:/^(left|right)_shell$/.test(g.mesh)?8:g.mesh==='np_f970'?9:total
+   if(rollers&&customSkates&&g.mesh.startsWith('foot_'))continue
    if(rollers&&g.mesh.startsWith('sole_')){addSkate(g,group);continue}
    const color=/sole/.test(g.mesh)?0x58daca:/foot|jaw|mouth|bottom_head/.test(g.mesh)?0xffba16:/xl330|bearing|lens|speaker|noenoeil|np_f970/.test(g.mesh)?0x344152:0xf1f3f6
    if(creasedParts.has(g.mesh)){
