@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　38</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　39</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -525,6 +525,52 @@ function mountIMU(T,frames,root,imu){
  root.userData.imuSocket=p.clone().sub(root.position)
  return p
 }
+// Project the shin along its thickness and locate the largest enclosed opening near its middle.
+function shinSlot(T,geo,frame,servoCenter){
+ const V=T.Vector3
+ geo.computeBoundingBox()
+ const box=geo.boundingBox,size=box.getSize(new V()),mid=box.getCenter(new V())
+ const axes=['x','y','z'].sort((a,b)=>size[a]-size[b])
+ const [thin,u,v]=axes
+ const canvas=document.createElement('canvas'),scale=3000
+ const w=canvas.width=Math.ceil(size[u]*scale)+8,h=canvas.height=Math.ceil(size[v]*scale)+8
+ const ctx=canvas.getContext('2d'),pos=geo.attributes.position
+ const q=new V()
+ for(let i=0;i<(geo.index?.count??pos.count);i+=3){
+   ctx.beginPath()
+   for(let j=i;j<i+3;j++){
+     q.fromBufferAttribute(pos,geo.index?geo.index.getX(j):j)
+     ctx.lineTo(4+(q[u]-box.min[u])*scale,4+(q[v]-box.min[v])*scale)
+   }
+   ctx.closePath();ctx.fill();ctx.stroke()
+ }
+ const data=ctx.getImageData(0,0,w,h).data
+ let best=0
+ for(let i=0;i<w*h;i++){
+   if(data[4*i+3])continue
+   let x=0,y=0,border=false
+   const queue=[i];data[4*i+3]=255
+   for(let k=0;k<queue.length;k++){
+     const p=queue[k],a=p%w,b=Math.floor(p/w)
+     x+=a;y+=b
+     if(!a||a===w-1||!b||b===h-1)border=true
+     for(const next of [p-1,p+1,p-w,p+w]){
+       if(next>=0&&next<w*h&&!data[4*next+3]){data[4*next+3]=255;queue.push(next)}
+     }
+   }
+   x/=queue.length;y/=queue.length
+   if(!border&&Math.abs(y/h-.5)<.28&&queue.length>best){
+     best=queue.length
+     mid[u]=box.min[u]+(x-3.5)/scale;mid[v]=box.min[v]+(y-3.5)/scale
+   }
+ }
+ const center=mid.applyMatrix4(frame),normal=new V()
+ normal[thin]=1;normal.transformDirection(frame)
+ if(servoCenter.clone().sub(center).dot(normal)>0)normal.negate()
+ const side=d=>center.clone().addScaledVector(normal,d)
+ const depth=size[thin]/2+.003
+ return {center,normal,entry:side(-depth),exit:side(depth)}
+}
 async function buildWires(){
  const {T,OrbitControls,model,data,hd,load}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
@@ -551,6 +597,7 @@ async function buildWires(){
    sockets.set(id,[-.0066,.0066].map(x=>socket(
      new V(x,-.009,-.0205).applyMatrix4(hdFrame),normal)))
  }
+ const shinParts=new Map()
  const ports=new Map(),parts=[]
  const ids={elec_rpi_robot_hat_pcb:'HAT',pcb__raspberry_pi_zero_2_w:'主控',m12_lens_holder:'摄像头',speaker:'扬声器',np_f970:'NP-F550'}
  function register(obj,id){
@@ -566,6 +613,7 @@ async function buildWires(){
    const frame=matrix(g).premultiply(frames[g.body])
    obj.applyMatrix4(frame)
    if(servo)servoSockets(id,frame)
+   if(g.mesh==='leg')shinParts.set(g.body==='leg'?24:14,{obj,geo,frame})
    register(obj,id)
  }
  function board(id,p,w,h){
@@ -626,6 +674,7 @@ async function buildWires(){
  const tof=tofLeadPoints(T,frames,data,matrix)
  const tofPort=socket(tof.start,tof.normal),j5=socket(tof.end,tof.axis)
  const tofStub={id:'ToF',port:tofPort,loose:socket(tof.tip,tof.start.clone().sub(tof.tip).normalize())}
+ let threading=null,ankleFinish=false,finishSlot
  const reserves={
    leadTo32:reserve(34,leads[2][3][0],leads[2][3][1]),
    lead34:reserve(34,leads[2][2][1],leads[2][2][0]),
@@ -647,7 +696,8 @@ async function buildWires(){
    overlay.width=w*d;overlay.height=h*d;ctx.setTransform(d,0,0,d,0,0)
    camera.aspect=w/h;camera.updateProjectionMatrix()
    const box=new T.Box3()
-   if(preparing){box.expandByPoint(point(preparing.id));box.expandByPoint(preparing.loose.p)}else if(leads[tab]&&route[n]){
+   if(threading){box.expandByObject(threading.obj);box.expandByPoint(point(threading.num))}
+   else if(preparing){box.expandByPoint(point(preparing.id));box.expandByPoint(preparing.loose.p)}else if(leads[tab]&&route[n]){
      for(const port of leads[tab][offset+n])box.expandByPoint(port.p)
      for(const id of route[n])box.expandByPoint(point(id))
    }else for(const id of route.flat())box.expandByPoint(point(id))
@@ -655,7 +705,7 @@ async function buildWires(){
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=route[n]?.[0]==='IMU'?imuHub:route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
+   const socketView=threading||(ankleFinish&&n===2?leads[tab][4][0]:null)|| (route[n]?.[0]==='IMU'?imuHub:route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1])
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -689,7 +739,21 @@ async function buildWires(){
    }else if(guide?.id==='face'&&route[n]?.[0]==='ToF'){
      hint.textContent='把 ToF 模块预留的另一端接到 HAT J5。'
    }
-   if(preparing&&preparing!==tofStub&&preparing!==imuStub){
+   if(guide?.ankle){
+     const num=guide.ankle
+     if(threading)hint.textContent=n?'线头已穿出，继续安装脚部。':'拖动 '+num+' 号线头穿过青色标记的小腿支架中孔。'
+     else{
+       hint.textContent=n?'带线固定舵机，随后从支架中孔穿出线头。':'先将黄色插头插到 '+num+' 号踝舵机，另一端留给 '+(num-1)+' 号。'
+       if(n){
+         saveWired('anklePin'+num,preparing.pin)
+         const inv=servoFrames.get(num).clone().invert()
+         const dest=preparing.destination.p.clone().applyMatrix4(inv)
+         for(const axis of ['x','y','z'])saveWired('knee'+num+axis,dest[axis])
+       }
+     }
+   }
+   if(ankleFinish&&n===2)hint.textContent='将穿过支架的预留线接到 '+route[n][1]+' 号膝舵机。'
+   if(!guide?.ankle&&preparing&&preparing!==tofStub&&preparing!==imuStub){
      const {id,pin,loose,destination}=preparing
      const to32=guide.id==='leadTo32'
      const label=to32?'32 号偏航舵机':id===33?'HAT J14':'颈部 31 号'
@@ -709,8 +773,8 @@ async function buildWires(){
    const focus=(route[n]||route.flat()).map(base),visible=route.flat().map(base)
    for(const [obj,id] of parts)obj.traverse(m=>{
      if(!m.isMesh)return
-     m.visible=!preparing||id===preparing.id
-     const solid=focus.includes(id)
+     m.visible=threading?obj===threading.obj||id===threading.num:!preparing||id===preparing.id
+     const solid=threading?obj===threading.obj:focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
        mat.opacity=solid?1:id&&visible.includes(id) ? .48 : .09
@@ -726,6 +790,8 @@ async function buildWires(){
    return {...screen(port.p),tail:screen(port.tail)}
  }
  function ends(k){
+   if(threading)return [terminal(threading.port),terminal(socket(threading.center,threading.normal))]
+   if(ankleFinish&&k===2)return [terminal(socket(finishSlot.exit,finishSlot.normal)),terminal(leads[tab][4][0])]
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
    if(route[k][0]==='IMU')return [imuPort,imuHub].map(terminal)
    if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
@@ -753,6 +819,9 @@ async function buildWires(){
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
    renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
+   if(ankleFinish&&n>=2){
+     cable(terminal(leads[tab][4][1]),terminal(socket(finishSlot.exit,finishSlot.normal)),'#ffae32')
+   }
    if((guide?.id==='face'||guide?.id==='leadTo32')&&tab===2){
      for(const [key,r] of Object.entries(reserves)){
        if(!wired(key)||r.id===33&&finishHat)continue
@@ -791,8 +860,8 @@ async function buildWires(){
    }
    const finishIMU=guide?.id==='body'&&a==='IMU'
    const finishToF=guide?.id==='face'&&a==='ToF'
-   handle=endpoint(src,sign,finishIMU?'IMU 预留线':finishToF?'ToF 预留线':finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
-   const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
+   handle=endpoint(src,sign,threading?threading.num+' 号线头':finishIMU?'IMU 预留线':finishToF?'ToF 预留线':finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'&&!ankleFinish?' · 出':''),'#263e53')
+   const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'&&!ankleFinish?' · 入':''),'#00796f')
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
      handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
@@ -841,13 +910,29 @@ async function buildWires(){
  back.onclick=()=>{if(n){n--;update()}}
  $('#wireHome').onclick=home
  return {cancel,show(i){
+   threading=null
+   ankleFinish=guide?.id==='rightLeg'||guide?.id==='leftLeg'
+   if(ankleFinish){
+     const num=i===0?14:24,leg=shinParts.get(num)
+     finishSlot=shinSlot(T,leg.geo,leg.frame,origins.get(num))
+   }
+   if(guide?.ankle){
+     const num=guide.ankle,port=leads[i][4][1],knee=leads[i][4][0]
+     const leg=shinParts.get(num)
+     const slot=shinSlot(T,leg.geo,leg.frame,origins.get(num))
+     reserves[guide.id]=reserve(num,port,knee)
+     if(guide.start===1)threading={...slot,num,obj:leg.obj,port}
+   }
    finish32=guide?.id==='face'&&i===2&&guide.offset===3
    preparing=guide?.id==='imuLead'?imuStub:guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
+   if(threading)preparing=null
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
      route=route.slice(offset,offset+guide.count)
      if(preparing)route=[['预留线',preparing.id]]
+     if(threading)route=[[threading.num,'支架中孔']]
+     if(ankleFinish)route[2]=[guide.tab===0?14:24,guide.tab===0?13:23]
      if(joining)route[0]=[34,31]
      n=wired(guide.id)-guide.start
      update();return
@@ -987,7 +1072,7 @@ const bolts=course.value==='bolts'
    const ankle=motor(steps3[shinMotor])
    labels[shinMotor]='小腿预装 · '+ankle+' 号踝舵机'
    labels[shinLink]='小腿及脚总成与大腿连接'
-   tips[shinMotor]='先把 '+ankle+' 号踝舵机固定到小腿打印件上。下一步先安装脚部。'
+   tips[shinMotor]='带线固定 '+ankle+' 号踝舵机。接下来把预留线穿过支架中孔，再安装脚部。'
    tips[shinLink-1]='把装好的脚部对准 '+ankle+' 号踝舵机，脚底垫朝下。'
    tips[shinLink]='拖动小腿和脚部总成，将小腿上端对准大腿的 '+knee+' 号膝舵机。'
    tips[2]='两颗舵机已固定到 CNC 板上。先安装轴承，三角挡板留到插线前。'
@@ -1009,6 +1094,11 @@ const bolts=course.value==='bolts'
  })
  const imuIndex=steps3.findIndex(row=>row.mesh==='imu')
  if(id==='body'&&wired(id)>=1)saveWired('imuLead',1)
+ const ankleID=legLesson?motor(steps3[shinMotor]):0
+ const ankleKey='ankleLead'+ankleID
+ const preAnkle={id:ankleKey,ankle:ankleID,at:shinMotor,tab:id==='leftLeg'?1:0,offset:4,count:1,start:0,title:ankleID+' 号踝舵机预插线'}
+ const passAnkle={...preAnkle,at:shinMotor+1,start:1,title:'线头穿过小腿支架中孔'}
+ if(legLesson&&wired(id)>=3&&!wired(ankleKey))saveWired(ankleKey,2)
  const preIMU={id:'imuLead',at:imuIndex,tab:5,offset:0,count:1,title:'IMU 预插线 · 留给 HUB 背面',start:0}
  const tofStep=steps3.findIndex(row=>row.mesh==='tof')+1
  if(id==='face'&&wired(id)>=5)saveWired('tofLead',1)
@@ -1017,6 +1107,8 @@ const bolts=course.value==='bolts'
  const pre32={id:'leadTo32',at:0,tab:2,offset:3,count:1,title:'34 号第二根线 · 留给 32 号',start:0}
  const pre33={id:'lead33',at:1,tab:2,offset:5,count:1,title:'33 号预插线 · 另一端留给 HAT J14',start:0}
  function pending(){
+   if(legLesson&&n>=shinMotor&&!wired(ankleKey))return preAnkle
+   if(legLesson&&n>shinMotor&&wired(ankleKey)<2)return passAnkle
    if(id==='body'&&n>=imuIndex&&!imuReady())return preIMU
    if(id==='face'&&!wired('lead34'))return pre34
    if(id==='face'&&!wired('leadTo32'))return pre32
@@ -1745,6 +1837,38 @@ if(!course.value||motors){
    group.children[0].add(tofCables.get(connected))
  }
  const imuCables=new Map()
+ const ankleLines=new Map()
+ let shinOpening
+ function showAnkleLine(){
+   if(!legLesson)return
+   for(const line of ankleLines.values())line.removeFromParent()
+   const state=wired(ankleKey)
+   if(!state||n<shinMotor||!wired('anklePin'+ankleID))return
+   const servo=groups[shinMotor].children[0]
+   const mode=wired(id)>=3?'connected':state
+   if(!ankleLines.has(mode)){
+     const transform=g=>matrix(g).premultiply(frames[g.body])
+     const sf=transform(steps3[shinMotor]),inv=sf.clone().invert()
+     const local=p=>p.clone().applyMatrix4(inv)
+     shinOpening??=shinSlot(T,geometry.get('leg'),transform(steps3[shinLink]),new V().applyMatrix4(sf))
+     const start=new V(wired('anklePin'+ankleID),-.009,-.0205).applyMatrix4(adapter)
+     const normal=new V(0,0,-1).transformDirection(adapter)
+     const points=[start,start.clone().addScaledVector(normal,.006)]
+     if(state===1)points.push(start.clone().addScaledVector(normal,.019))
+     else{
+       points.push(...[shinOpening.entry,shinOpening.center,shinOpening.exit].map(local))
+       if(mode==='connected')points.push(new V(...['x','y','z'].map(axis=>wired('knee'+ankleID+axis))))
+       else points.push(local(shinOpening.exit.clone().addScaledVector(shinOpening.normal,.009)))
+     }
+     const curve=new T.CatmullRomCurve3(points)
+     const line=new T.Mesh(new T.TubeGeometry(curve,60,.0008,8,false),new T.MeshStandardMaterial({color:0xff9320}))
+     const plug=new T.Mesh(new T.BoxGeometry(.004,.006,.003),new T.MeshStandardMaterial({color:mode==='connected'?0xf8f3ea:0xffbd28}))
+     plug.position.copy(points.at(-1))
+     plug.quaternion.setFromUnitVectors(new V(0,0,1),curve.getTangent(1))
+     line.add(plug);ankleLines.set(mode,line)
+   }
+   servo.add(ankleLines.get(mode))
+ }
  function showImuLead(){
    if(id!=='body')return
    const root=groups[imuIndex].children[0]
@@ -1770,6 +1894,7 @@ if(!course.value||motors){
    root.add(imuCables.get(connected))
  }
  function refresh(){
+   showAnkleLine()
    showImuLead()
    showTofLead()
    showJumper(34);showJumper(34,true);showJumper(33)
@@ -1828,9 +1953,9 @@ if(!course.value||motors){
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count+4*Number(id==='face')+Number(id==='body')
+     const combined=total+count+2*Number(legLesson)+4*Number(id==='face')+Number(id==='body')
      $('progress').max=combined
-     $('progress').value=n+wired(id)+Number(id==='body'&&imuReady())+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
+     $('progress').value=n+wired(id)+(legLesson?wired(ankleKey):0)+Number(id==='body'&&imuReady())+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
      $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
      if(id==='face'){
@@ -1855,6 +1980,12 @@ if(!course.value||motors){
        lead.className=imuReady()?'done':task===preIMU?'active':''
        lead.textContent=(imuReady()?'✓ ':'↳ ')+'预插 IMU 线 · 留给 HUB'
        rows[imuIndex].before(lead)
+     }
+     if(legLesson)for(const t of [preAnkle,passAnkle]){
+       const line=document.createElement('li'),done=wired(ankleKey)>t.start
+       line.className=done?'done':t===task?'active':''
+       line.textContent=(done?'✓ ':'↳ ')+t.title
+       rows[t.at].before(line)
      }
      for(const t of tasks.slice().reverse()){
        const done=wired(id)>=t.start+t.count
@@ -1952,7 +2083,9 @@ if(!course.value||motors){
  }
  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
  $('#undo').onclick=()=>{
-   if(id==='body'&&n===imuIndex&&imuReady())saveWired('imuLead',0)
+   if(legLesson&&n===shinMotor+1&&wired(ankleKey)===2)saveWired(ankleKey,1)
+   else if(legLesson&&n===shinMotor&&wired(ankleKey))saveWired(ankleKey,0)
+   else if(id==='body'&&n===imuIndex&&imuReady())saveWired('imuLead',0)
    else if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
    else if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
    else if(n)n--
@@ -1960,7 +2093,7 @@ if(!course.value||motors){
    else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='body')saveWired('imuLead',0);if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(legLesson)saveWired(ankleKey,0);if(id==='body')saveWired('imuLead',0);if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
@@ -1970,7 +2103,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
- if([pre34,pre32,pre33,preToF,preIMU].includes(pending())&&!lab.open)connect()
+ if([pre34,pre32,pre33,preToF,preIMU,preAnkle,passAnkle].includes(pending())&&!lab.open)connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
