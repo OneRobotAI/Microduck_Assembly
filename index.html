@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　44</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　45</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -1061,7 +1061,7 @@ const bolts=course.value==='bolts'
  }
  const skatePrefix=side==='right'?'右':'左'
  const labels=skate?[skatePrefix+'滑轮连接件','前轮轴承 6×12×3','前轮 TPU 滑轮','后轮轴承 6×12×3','后轮 TPU 滑轮']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
- const tips=skate?['以滑轮底板为基件，对齐同侧连接件。','将轴承对准前轮轴心。','将 TPU 滑轮对准前轮轴承。','将另一颗轴承对准后轮轴心。','安装后轮，检查前后轮的朝向。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
+ const tips=skate?['将弧形槽对准底板中央开窗，再对齐沉孔与底板螺孔。','将轴承对准前轮轴心。','将 TPU 滑轮对准前轮轴承。','将另一颗轴承对准后轮轴心。','安装后轮，检查前后轮的朝向。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
    for(let i=0;i<2;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+'三颗舵机装好后再扣支架。'
@@ -1275,7 +1275,7 @@ function speakerModel(){
    const orange=0xf29b23,steel=0xadbcca,black=0x263648
    const right=g.mesh==='sole_right',prefix=right?'右':'左',mirror=right?-1:1
    const base=new T.Group(),link=new T.Group()
-   const radius=13,span=20,hubZ=-19
+   const radius=11,span=31,hubZ=-12
    // The mounting axis follows the ankle joint; dimensions below are illustrative.
    const pivot=data.geoms.find(row=>row.body===g.body&&row.mesh.startsWith('seeed_bearing'))
    const pivotGeo=geometry.get(pivot.mesh)
@@ -1284,6 +1284,7 @@ function speakerModel(){
      .applyMatrix4(basis.clone().invert()).multiplyScalar(1000)
    const high=Math.max(12,pivotCenter.z),cx=pivotCenter.x
    const half=Math.max(12,Math.abs(pivotCenter.y))
+   basis.setPosition(origin.clone().addScaledVector(x,cx/1000))
    function cut(shape,x,y,r){
      const hole=new T.Path()
      hole.absarc(x,y,r,0,Math.PI*2,true);shape.holes.push(hole)
@@ -1294,38 +1295,72 @@ function speakerModel(){
      if(vertical)geo.rotateX(Math.PI/2)
      part(root,geo,ink,0,vertical?offset:0,vertical?0:offset)
    }
-   const deck=new T.Shape()
-   deck.absarc(19,0,11,-Math.PI/2,Math.PI/2,false)
-   deck.absarc(-19,0,11,Math.PI/2,Math.PI*1.5,false);deck.closePath()
-   for(const a of [-1,1])for(const b of [-1,1])cut(deck,15*a,6*b,1.55)
-   slab(base,deck,3.2,orange,1.6)
+   // Profile proportions follow the supplied top and oblique views.
+   function rounded(path,u,v,w,h,r){
+     path.moveTo(u+r,v);path.lineTo(u+w-r,v)
+     path.quadraticCurveTo(u+w,v,u+w,v+r);path.lineTo(u+w,v+h-r)
+     path.quadraticCurveTo(u+w,v+h,u+w-r,v+h);path.lineTo(u+r,v+h)
+     path.quadraticCurveTo(u,v+h,u,v+h-r);path.lineTo(u,v+r)
+     path.quadraticCurveTo(u,v,u+r,v);path.closePath()
+     return path
+   }
+   const edge=half+3.6,ink=0xffc425
+   const deck=rounded(new T.Shape(),-26,-edge,52,2*edge,5)
+   deck.holes.push(rounded(new T.Path(),-14,-half-1.6,28,2*half+3.2,1))
+   cut(deck,19,0,1.25)
+   slab(base,deck,3.6,orange,1.8)
+   // Twin wheel forks straddle each tire.
+   for(const end of [-1,1]){
+     const fork=new T.Shape()
+     fork.moveTo(15,0);fork.lineTo(25.5,0)
+     fork.quadraticCurveTo(30,-1.5,34.5,hubZ+3.6)
+     fork.absarc(span,hubZ,5,Math.PI/4,-Math.PI*.8,true)
+     fork.lineTo(15,0);fork.closePath()
+     cut(fork,span,hubZ,3.05)
+     for(const s of [-1,1]){
+       slab(base,fork,2.7,orange,6.45*s,true)
+       if(end<0)base.children.at(-1).rotation.z=Math.PI
+     }
+   }
+   // One continuous radiused saddle, with the two cheeks on opposite sides.
+   const saddle=new T.Shape()
+   saddle.moveTo(-14,3.6)
+   saddle.bezierCurveTo(-11,3.6,-11,-4.4,0,-4.4)
+   saddle.bezierCurveTo(11,-4.4,11,3.6,14,3.6)
+   saddle.lineTo(14,6.3)
+   saddle.bezierCurveTo(10,6.3,10,-1.7,0,-1.7)
+   saddle.bezierCurveTo(-10,-1.7,-10,6.3,-14,6.3)
+   saddle.closePath()
+   slab(link,saddle,2*half-3.6,ink,0,true)
+   const bridge=rounded(new T.Shape(),13.8,-half-1.8,9,2*half+3.6,1)
+   cut(bridge,19,0,1.25)
+   slab(link,bridge,2.7,ink,4.95)
+   const recess=rounded(new T.Shape(),13.8,-half-1.8,9,2*half+3.6,1)
+   cut(recess,19,0,2.35)
+   slab(link,recess,1.05,ink,6.825)
+   const lip=rounded(new T.Shape(),-18,-half-1.8,4.2,2*half+3.6,.65)
+   lip.holes.push(rounded(new T.Path(),-16.85,-5.8,1.65,11.6,.4))
+   slab(link,lip,2.7,ink,4.95)
    for(const sign of [-1,1]){
      const ear=new T.Shape()
-     ear.moveTo(cx-16,3);ear.lineTo(cx-10,high+2)
-     ear.bezierCurveTo(cx-8,high+14,cx+8,high+14,cx+10,high+2)
-     ear.lineTo(cx+16,3);ear.closePath()
-     cut(ear,cx,high,sign===mirror?8.1:2.1)
-     if(sign!==mirror)for(let i=0;i<4;i++)cut(ear,cx+6*Math.cos(i*Math.PI/2),high+6*Math.sin(i*Math.PI/2),1.1)
-     slab(link,ear,2.8,0xdce5ee,sign*half,true)
-     part(link,new T.BoxGeometry(31,half-4,2.6),0xdce5ee,cx,sign*(half+4)/2,4.5)
+     ear.moveTo(-18,3.6);ear.lineTo(-17,6)
+     ear.bezierCurveTo(-14,7,-10,high+10,0,high+10)
+     ear.bezierCurveTo(11,high+10,12,7.35,18,7.35)
+     ear.lineTo(18,3.6);ear.closePath()
+     const bearingSide=sign===(Math.sign(pivotCenter.y)||mirror)
+     cut(ear,0,high,bearingSide?7.9:2.1)
+     if(!bearingSide)for(let i=0;i<4;i++)cut(ear,6*Math.cos(i*Math.PI/2),high+6*Math.sin(i*Math.PI/2),1.12)
+     slab(link,ear,3.8,ink,sign*half,true)
    }
-   const rail=new T.Shape()
-   rail.moveTo(-26,0);rail.lineTo(-26,hubZ)
-   rail.absarc(-span,hubZ,6,Math.PI,Math.PI*2,false)
-   rail.lineTo(-8,-7);rail.lineTo(8,-7);rail.lineTo(14,hubZ)
-   rail.absarc(span,hubZ,6,Math.PI,Math.PI*2,false)
-   rail.lineTo(26,0);rail.closePath()
-   for(const sign of [-1,1])cut(rail,span*sign,hubZ,3.1)
-   slab(base,rail,3.2,orange,-mirror*7,true)
    mount(base,total,prefix+'滑轮底板')
    mount(link,0,prefix+'滑轮连接件')
    for(const sign of [1,-1]){
      const tag=sign>0?'前':'后',index=sign>0?1:3,x=sign*span
      const bearing=new T.Group(),wheel=new T.Group()
-     ring(base,1.25,3,14,steel,x,-mirror*2,hubZ,.6)
+     ring(base,1.25,3,16,steel,x,0,hubZ,.6)
      ring(bearing,3,6,3,steel,x,0,hubZ,.65)
      for(const k of [-1,1])ring(bearing,3.7,5.4,.24,black,x,k*1.52,hubZ)
-     const profile=[[6,-4.5],[9,-4.5],[11,-4.1],[12.4,-3],[radius,-1.5],[radius,1.5],[12.4,3],[11,4.1],[9,4.5],[6,4.5],[6,-4.5]]
+     const profile=[[6,-4.5],[8,-4.5],[9.6,-4.1],[10.6,-3],[radius,-1.5],[radius,1.5],[10.6,3],[9.6,4.1],[8,4.5],[6,4.5],[6,-4.5]]
      part(wheel,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),80),0x35bbaa,x,0,hubZ)
      for(const k of [-1,1])ring(wheel,7,7.55,.35,0x187c78,x,k*4.5,hubZ)
      mount(bearing,index,tag+'轮轴承 6×12×3')
@@ -1875,7 +1910,7 @@ if(!course.value||motors){
      orbit.update();draw();return
    }
    orbit.target.copy(center)
-   camera.position.copy(center).addScaledVector((skate?new V(.42,side==='right'?-1:1,-.24):legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(skate?2.75:2.3,(kit?4:side?3.6:2.65)/camera.aspect))
+   camera.position.copy(center).addScaledVector((skate?(n===0?new V(-1,.25,1.1):new V(.42,side==='right'?-1:1,.23)):legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(skate?2.75:2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
  const jumpers=new Map()
@@ -2027,7 +2062,7 @@ if(!course.value||motors){
      if(i===n&&i<total){
        if(skate){
          const mid=new T.Box3().setFromObject(ghosts[i]).getCenter(new V())
-         g.position.subVectors(center,mid).addScaledVector(new V(side==='right'?1:-1,.42,0).normalize(),height*.77)
+         g.position.subVectors(center,mid).addScaledVector(new V(n===0 ? .25:side==='right'?1:-1,n===0?1:.42,0).normalize(),height*.77)
        }else if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
        else if(isolated()){
          const fixed=stageBox()
