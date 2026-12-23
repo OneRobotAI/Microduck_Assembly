@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　37</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　38</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -236,13 +236,16 @@ const assemblyWires={
  leftLeg:[[13,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
  face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控对插与 ToF 预留线接 J5'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
- body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
- '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部'],[10,5,2,1,'电池触点']]
+ body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20']],
+ '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部']]
 }
 const wireMemory=new Map()
 function wired(id){
  if(wireMemory.has(id))return wireMemory.get(id)
- try{return Number(localStorage.getItem('assembly-wires-1-'+id))||0}catch{return 0}
+ try{
+   const saved=Number(localStorage.getItem('assembly-wires-1-'+id))||0
+   return id==='body'||id===''?Math.min(saved,wireTotal(id)):saved
+ }catch{return 0}
 }
 function saveWired(id,value){
  wireMemory.set(id,value)
@@ -438,7 +441,7 @@ function rigParts(T,model,data,hd){
 const wireRoutes=chains.map((chain,i)=>chain.map((id,k)=>[k?chain[k-1]:'HUB',id]))
 wireRoutes[2].push([33,'HAT J14'])
 wireRoutes[4]=[['HAT','主控 40P'],['ToF','HAT J5'],['摄像头','主控 CSI'],['扬声器','HAT J1']]
-wireRoutes[5]=[['IMU','HUB 背面'],['香蕉板','HUB J3'],['NP-F550','香蕉板']]
+wireRoutes[5]=[['IMU','HUB 背面'],['香蕉板','HUB J3']]
 let wireApp,wireLoading,guide=null
 const lab=$('#lab')
 async function openWires(){
@@ -455,7 +458,7 @@ async function openWires(){
  }
 }
 for(const i of [0,1,2,4,5]){
- try{if(Number(localStorage.getItem('md-wire-1-'+i))===wireRoutes[i].length)$('#tabs').children[i].textContent+=' ✓'}catch{}
+ try{if(Number(localStorage.getItem('md-wire-1-'+i))>=wireRoutes[i].length)$('#tabs').children[i].textContent+=' ✓'}catch{}
 }
 lab.addEventListener('wirechange',openWires)
 lab.addEventListener('wirereset',()=>wireApp?.reset())
@@ -849,7 +852,7 @@ async function buildWires(){
      n=wired(guide.id)-guide.start
      update();return
    }
-   try{const saved=Number(localStorage.getItem('md-wire-1-'+i));if(Number.isInteger(saved)&&saved>=0&&saved<=route.length)n=saved}catch{}
+   try{const saved=Number(localStorage.getItem('md-wire-1-'+i));if(Number.isInteger(saved)&&saved>=0)n=Math.min(saved,route.length)}catch{}
    update()
  },reset(){n=0;update()}}
 }
@@ -901,7 +904,7 @@ const bolts=course.value==='bolts'
    noenoeil:'对准镜头外圈，单独装上圆形外盖。',
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
-   power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'两侧外壳已安装。最后将电池对准电池仓。本课只练习对位，模拟上电留到整机拼装结束。',
+   power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'对准香蕉板的正负极触点，将 NP-F550 装入电池仓，无需另接电池线。',
    imu:'带着预插线安装 IMU，另一端留给 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
@@ -959,7 +962,7 @@ const bolts=course.value==='bolts'
  const side=motors||bolts||kit?'':course.value
  const ids=chains.flat()
  const labels=kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
- const tips=kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','将电池对准电池仓。装入后仍保持断电，可单独选择模拟上电。']
+ const tips=kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
    for(let i=0;i<2;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+'三颗舵机装好后再扣支架。'
@@ -1816,7 +1819,7 @@ if(!course.value||motors){
      $('#hint').textContent='三角挡板与腿部接线已完成。'
    }
    if(!course.value&&n===total){
-     $('#hint').textContent='电池已装入。电源状态仅用于教学演示，不会控制实物。'
+     $('#hint').textContent='电池正负极触点已与香蕉板接合。模拟上电仅用于教学演示。'
      status.textContent=powered?'● 已模拟上电':'○ 当前断电，可选择模拟上电。'
    }
    if(n>0&&n<total&&!groups[n-1].visible)status.textContent='✓ 已安装 '+names[n-1]+'。继续预装下一组零件。'
