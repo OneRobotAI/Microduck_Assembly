@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　35</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　36</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -235,7 +235,7 @@ const assemblyWires={
  rightLeg:[[13,0,2,3,'右腿舵机串']],
  leftLeg:[[13,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
- face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控与 ToF'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
+ face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控对插与 ToF 预留线接 J5'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
  body:[[9,5,0,2,'IMU 与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
  '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部'],[10,5,2,1,'电池触点']]
 }
@@ -248,13 +248,14 @@ function saveWired(id,value){
  wireMemory.set(id,value)
  try{localStorage.setItem('assembly-wires-1-'+id,value)}catch{}
 }
+function tofReady(){return wired('tofLead')===1||wired('face')>=5}
 function wireTotal(id){return (assemblyWires[id]||[]).reduce((sum,row)=>sum+row[3],0)}
 function updateMenu(current,limit){
  let count=0
  for(const {option,name,id} of menu){
    const live=id===course.value&&current!==undefined
    const size=live?limit:lessonSizes[id]
-   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)&&(id!=='face'||(wired('lead34')===1&&wired('leadTo32')===1&&wired('lead33')===1))
+   const done=(live?current:readProgress(id,size))===size&&wired(id)>=wireTotal(id)&&(id!=='face'||(wired('lead34')===1&&wired('leadTo32')===1&&wired('lead33')===1&&tofReady()))
    if(done)count++
    option.textContent=name+(done?'  ✓ 已完成':'')
  }
@@ -459,6 +460,42 @@ lab.addEventListener('wirechange',openWires)
 lab.addEventListener('wirereset',()=>wireApp?.reset())
 lab.addEventListener('close',()=>wireApp?.cancel())
 if(lab.open)openWires()
+function fitToF(root,T,frames){
+ const bezel=new T.Shape()
+ for(let end=0;end<2;end++)for(let i=0;i<=36;i++){
+   const angle=(end-.5+i/36)*Math.PI
+   const u=(end?-2.375:2.375)+2.98*Math.cos(angle)
+   const v=2.98*Math.sin(angle)
+   bezel[end||i?'lineTo':'moveTo'](u/1000,v/1000)
+ }
+ bezel.closePath()
+ const windowMesh=new T.Mesh(
+   new T.ExtrudeGeometry(bezel,{depth:.00224,bevelEnabled:false}),
+   new T.MeshStandardMaterial({color:0x101822,roughness:.3,metalness:.12}))
+ // Map the profile axes to horizontal Y, vertical Z and outward X.
+ windowMesh.quaternion.set(.5,.5,.5,.5)
+ windowMesh.position.x=-.00235
+ root.add(windowMesh)
+ const board=(w,d,h,x,z,color)=>{
+   const part=new T.Mesh(new T.BoxGeometry(w/1000,d/1000,h/1000),new T.MeshStandardMaterial({color}))
+   part.position.set(x/1000,0,z/1000)
+   root.add(part)
+ }
+ board(1.4,22,10.5,-3.05,1.4,0x23467a)
+ board(2.2,14,2.5,-4.85,-2.5,0xd7b25a)
+ root.position.set(.0135,.022407,-.0733)
+ root.rotation.y=Math.PI/2
+ root.applyMatrix4(frames.jaw_soft)
+}
+function tofLeadPoints(T,frames,data,matrix){
+ const V=T.Vector3
+ const board=frames.jaw_soft.clone().multiply(new T.Matrix4().makeTranslation(.0135,.022407,-.0733)).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+ const hat=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
+ const h=matrix(hat).premultiply(frames[hat.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+ return {start:new V(-.00595,0,-.0025).applyMatrix4(board),normal:new V(-1,0,0).transformDirection(board),
+   tip:new V(-.017,.018,-.004).applyMatrix4(board),
+   end:new V(.0008-.029,-.0068+.0115,.005+.004).applyMatrix4(h),axis:new V(0,0,1).transformDirection(h)}
+}
 async function buildWires(){
  const {T,OrbitControls,model,data,hd}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
@@ -513,7 +550,9 @@ async function buildWires(){
  board('HUB',hub,.02842,.0016)
  board('IMU',new V(-.021,0,-.0147).applyMatrix4(frames.trunk_base),.003,.012)
  board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
- board('ToF',new V(.0135,.022407,-.0733).applyMatrix4(frames.jaw_soft),.006,.01)
+ const tofModel=new T.Group()
+ fitToF(tofModel,T,frames)
+ register(tofModel,'ToF')
  const hubSockets=[[9.4,-4.2,-1],[9.4,4,-1],[-1.5,3,1]].map(([x,y,z])=>
    socket(hub.clone().add(new V(x,y,7.4*z).multiplyScalar(.001)),new V(0,0,z)))
  const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
@@ -548,6 +587,9 @@ async function buildWires(){
    const loose=socket(tip,port.tail.clone().sub(tip).normalize())
    return {id,port,loose,destination,pin:sockets.get(id)[0]===port?-.0066:.0066}
  }
+ const tof=tofLeadPoints(T,frames,data,matrix)
+ const tofPort=socket(tof.start,tof.normal),j5=socket(tof.end,tof.axis)
+ const tofStub={id:'ToF',port:tofPort,loose:socket(tof.tip,tof.start.clone().sub(tof.tip).normalize())}
  const reserves={
    leadTo32:reserve(34,leads[2][3][0],leads[2][3][1]),
    lead34:reserve(34,leads[2][2][1],leads[2][2][0]),
@@ -573,10 +615,11 @@ async function buildWires(){
      for(const port of leads[tab][offset+n])box.expandByPoint(port.p)
      for(const id of route[n])box.expandByPoint(point(id))
    }else for(const id of route.flat())box.expandByPoint(point(id))
+   if(route[n]?.[0]==='ToF'){box.expandByPoint(tof.end);box.expandByPoint(tof.start)}
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
+   const socketView=route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -600,7 +643,12 @@ async function buildWires(){
      return row
    }))
    hint.textContent=route[n]?'拖动 '+name(route[n][0])+' 旁的黄色插头到 '+name(route[n][1])+' 的青色圆环，变绿后松手。':'✓ 本组接线完成。可旋转检查线路，或切换下一组。'
-   if(preparing){
+   if(preparing===tofStub){
+     hint.textContent=n?'ToF 端已接好。留出另一端，安装 HAT 后再接 J5。':'将黄色插头拖到 ToF 模块的青色接口，另一端暂时留空。'
+   }else if(guide?.id==='face'&&route[n]?.[0]==='ToF'){
+     hint.textContent='把 ToF 模块预留的另一端接到 HAT J5。'
+   }
+   if(preparing&&preparing!==tofStub){
      const {id,pin,loose,destination}=preparing
      const to32=guide.id==='leadTo32'
      const label=to32?'32 号偏航舵机':id===33?'HAT J14':'颈部 31 号'
@@ -638,6 +686,7 @@ async function buildWires(){
  }
  function ends(k){
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
+   if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
    if(joining&&k===0)return [reserves.lead34.port,leads[2][2][0]].map(terminal)
    return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
  }
@@ -698,11 +747,16 @@ async function buildWires(){
      ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
      return {x,y}
    }
-   handle=endpoint(src,sign,finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
+   const finishToF=guide?.id==='face'&&a==='ToF'
+   handle=endpoint(src,sign,finishToF?'ToF 预留线':finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
    const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
      handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
+   if(finishToF){
+     const tip=terminal(tofStub.loose)
+     if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>50&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
+   }
    if(finishHat||finish32&&!n){
      const tip=terminal((finishHat?reserves.lead33:reserves.leadTo32).loose)
      if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>52&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
@@ -745,7 +799,7 @@ async function buildWires(){
  $('#wireHome').onclick=home
  return {cancel,show(i){
    finish32=guide?.id==='face'&&i===2&&guide.offset===3
-   preparing=reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
+   preparing=guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
@@ -910,6 +964,9 @@ const bolts=course.value==='bolts'
    }else if(id)at=total
    return {id,at,tab,offset,count:length,title,start}
  })
+ const tofStep=steps3.findIndex(row=>row.mesh==='tof')+1
+ if(id==='face'&&wired(id)>=5)saveWired('tofLead',1)
+ const preToF={id:'tofLead',at:tofStep,tab:4,offset:1,count:1,title:'ToF 模块预插线 · 留给 HAT J5',start:0}
  const pre34={id:'lead34',at:0,tab:2,offset:2,count:1,title:'34 号预插线 · 另一端留给 31 号',start:0}
  const pre32={id:'leadTo32',at:0,tab:2,offset:3,count:1,title:'34 号第二根线 · 留给 32 号',start:0}
  const pre33={id:'lead33',at:1,tab:2,offset:5,count:1,title:'33 号预插线 · 另一端留给 HAT J14',start:0}
@@ -917,7 +974,10 @@ const bolts=course.value==='bolts'
    if(id==='face'&&!wired('lead34'))return pre34
    if(id==='face'&&!wired('leadTo32'))return pre32
    if(id==='face'&&n>=1&&!wired('lead33'))return pre33
-   return tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)}
+   const next=tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)
+   if(id==='face'&&tofStep&&n>=tofStep&&!tofReady()&&(!next||next.at>=tofStep))return preToF
+   return next
+ }
  function connect(){
    const task=pending()
    if(!task||lab.open)return
@@ -1114,36 +1174,10 @@ function speakerModel(){
  }
 // The front slot measures 10.75 x 6 mm, with 4.75 mm between arc centers.
 // Use the head's coordinate frame so the window follows the panel pose.
-function fitToF(root){
- const bezel=new T.Shape()
- for(let end=0;end<2;end++)for(let i=0;i<=36;i++){
-   const angle=(end-.5+i/36)*Math.PI
-   const u=(end?-2.375:2.375)+2.98*Math.cos(angle)
-   const v=2.98*Math.sin(angle)
-   bezel[end||i?'lineTo':'moveTo'](u/1000,v/1000)
- }
- bezel.closePath()
- const windowMesh=new T.Mesh(
-   new T.ExtrudeGeometry(bezel,{depth:.00224,bevelEnabled:false}),
-   new T.MeshStandardMaterial({color:0x101822,roughness:.3,metalness:.12}))
- // Map the profile axes to horizontal Y, vertical Z and outward X.
- windowMesh.quaternion.set(.5,.5,.5,.5)
- windowMesh.position.x=-.00235
- root.add(windowMesh)
- const board=(w,d,h,x,z,color)=>{
-   const part=new T.Mesh(new T.BoxGeometry(w/1000,d/1000,h/1000),new T.MeshStandardMaterial({color}))
-   part.position.set(x/1000,0,z/1000)
-   root.add(part)
- }
- board(1.4,22,10.5,-3.05,1.4,0x23467a)
- board(2.2,14,2.5,-4.85,-2.5,0xd7b25a)
- root.position.set(.0135,.022407,-.0733)
- root.rotation.y=Math.PI/2
- root.applyMatrix4(frames.jaw_soft)
-}
+
 if(!course.value||motors){
  const sensor=new T.Group()
- fitToF(sensor)
+ fitToF(sensor,T,frames)
  sensor.userData.part='ToF 测距模块（示意）'
  groups[motors?total:7].add(sensor)
 }
@@ -1185,7 +1219,7 @@ if(!course.value||motors){
    for(const row of additions){
      const root=new T.Group()
      if(row.mesh==='tof'){
-       fitToF(root)
+       fitToF(root,T,frames)
      }else if(row.mesh==='banana'){
        block(root,6.84,39.24,1.6,0,0,0,0x197464)
        for(const sign of [-1,1]){
@@ -1650,7 +1684,31 @@ if(!course.value||motors){
    }
    if(!jumper.parent)servo.add(jumper)
  }
+ const tofCables=new Map()
+ function showTofLead(){
+   if(id!=='face'||!tofStep)return
+   const group=groups[tofStep-1],connected=wired(id)>=5
+   for(const cable of tofCables.values())cable.removeFromParent()
+   if(n<tofStep||!tofReady())return
+   if(!tofCables.has(connected)){
+     const {start,normal,tip,end,axis}=tofLeadPoints(T,frames,data,matrix)
+     const path=[start,start.clone().addScaledVector(normal,.006),tip]
+     if(connected)path.push(end.clone().addScaledVector(axis,.006),end)
+     const curve=new T.CatmullRomCurve3(path)
+     const cable=new T.Mesh(new T.TubeGeometry(curve,42,.0007,8,false),new T.MeshStandardMaterial({color:0x17889c}))
+     const plug=new T.Mesh(new T.BoxGeometry(.005,.003,.003),new T.MeshStandardMaterial({color:connected?0xf7f3ec:0xffbb28}))
+     plug.position.copy(connected?end:tip)
+     plug.quaternion.setFromUnitVectors(new V(0,0,1),connected?axis:curve.getTangent(1))
+     cable.add(plug)
+     const root=group.children[0]
+     root.updateMatrix()
+     cable.applyMatrix4(root.matrix.clone().invert())
+     tofCables.set(connected,cable)
+   }
+   group.children[0].add(tofCables.get(connected))
+ }
  function refresh(){
+   showTofLead()
    showJumper(34);showJumper(34,true);showJumper(33)
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
@@ -1707,9 +1765,9 @@ if(!course.value||motors){
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count+3*Number(id==='face')
+     const combined=total+count+4*Number(id==='face')
      $('progress').max=combined
-     $('progress').value=n+wired(id)+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33'):0)
+     $('progress').value=n+wired(id)+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
      $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
      if(id==='face'){
@@ -1724,6 +1782,10 @@ if(!course.value||motors){
        second.className=wired('lead33')?'done':task===pre33?'active':''
        second.textContent=(wired('lead33')?'✓ ':'')+'预插 33 号舵机线 · 留给 HAT J14'
        rows[1].before(second)
+       const lead=document.createElement('li')
+       lead.className=tofReady()?'done':task===preToF?'active':''
+       lead.textContent=(tofReady()?'✓ ':'↳ ')+'ToF 预插线 · 留给 HAT J5'
+       rows[tofStep-1].after(lead)
      }
      for(const t of tasks.slice().reverse()){
        const done=wired(id)>=t.start+t.count
@@ -1821,13 +1883,14 @@ if(!course.value||motors){
  }
  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
  $('#undo').onclick=()=>{
-   if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
+   if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
+   else if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
    else if(n)n--
    else if(id==='face'&&wired('leadTo32'))saveWired('leadTo32',0)
    else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0)}saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
@@ -1837,7 +1900,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
- if([pre34,pre32,pre33].includes(pending())&&!lab.open)connect()
+ if([pre34,pre32,pre33,preToF].includes(pending())&&!lab.open)connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
