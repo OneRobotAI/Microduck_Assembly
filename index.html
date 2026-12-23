@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　36</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　37</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -236,7 +236,7 @@ const assemblyWires={
  leftLeg:[[13,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
  face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控对插与 ToF 预留线接 J5'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
- body:[[9,5,0,2,'IMU 与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
+ body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20'],[12,5,2,1,'电池触点']],
  '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部'],[10,5,2,1,'电池触点']]
 }
 const wireMemory=new Map()
@@ -248,6 +248,7 @@ function saveWired(id,value){
  wireMemory.set(id,value)
  try{localStorage.setItem('assembly-wires-1-'+id,value)}catch{}
 }
+function imuReady(){return wired('imuLead')===1||wired('body')>=1}
 function tofReady(){return wired('tofLead')===1||wired('face')>=5}
 function wireTotal(id){return (assemblyWires[id]||[]).reduce((sum,row)=>sum+row[3],0)}
 function updateMenu(current,limit){
@@ -496,8 +497,33 @@ function tofLeadPoints(T,frames,data,matrix){
    tip:new V(-.017,.018,-.004).applyMatrix4(board),
    end:new V(.0008-.029,-.0068+.0115,.005+.004).applyMatrix4(h),axis:new V(0,0,1).transformDirection(h)}
 }
+function mountIMU(T,frames,root,imu){
+ const V=T.Vector3
+   function block(root,w,d,h,x,y,z,color){
+     const mesh=new T.Mesh(new T.BoxGeometry(w/1000,d/1000,h/1000),new T.MeshStandardMaterial({color}))
+     mesh.position.set(x/1000,y/1000,z/1000);root.add(mesh)
+   }
+
+       const ref=new V(-.021,.00007,-.0147).applyMatrix4(frames.trunk_base)
+       if(imu){
+         imu.applyMatrix4(new T.Matrix4().set(0,0,1,0,-1,0,0,0,0,-1,0,0,0,0,0,1))
+         root.add(imu)
+         const box=new T.Box3().setFromObject(root),c=box.getCenter(new V())
+         root.position.set(ref.x-box.min.x-.0024,ref.y-c.y,ref.z-c.z)
+       }else{
+         block(root,1.6,20,12,0,0,0,0x346fa2)
+         block(root,4,8,4,2.8,0,4,0xffffff)
+         root.position.copy(ref)
+       }
+ const bounds=new T.Box3().setFromObject(root)
+ const p=bounds.getCenter(new V())
+ p.x=bounds.max.x
+ p.z=bounds.max.z-.002
+ root.userData.imuSocket=p.clone().sub(root.position)
+ return p
+}
 async function buildWires(){
- const {T,OrbitControls,model,data,hd}=await loadRig(false,true)
+ const {T,OrbitControls,model,data,hd,load}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
  const canvas=$('#wireModel'),overlay=$('#wireOverlay'),ctx=overlay.getContext('2d')
  const scene=new T.Scene(),camera=new T.PerspectiveCamera(35,1,.001,10)
@@ -548,7 +574,13 @@ async function buildWires(){
  for(const [obj,id] of parts)if(id===10||id===20)hips.expandByObject(obj)
  hub.z=hips.max.z+.0072
  board('HUB',hub,.02842,.0016)
- board('IMU',new V(-.021,0,-.0147).applyMatrix4(frames.trunk_base),.003,.012)
+ const imuRoot=new T.Group()
+ const imuModel=await load('imu2.glb').then(g=>g.scene).catch(()=>null)
+ const imuPoint=mountIMU(T,frames,imuRoot,imuModel)
+ register(imuRoot,'IMU')
+ const imuPort=socket(imuPoint,new V(1,0,0))
+ const imuHub=socket(hub.clone().add(new V(-.0011,-.0045,-.0074)),new V(0,0,-1))
+ const imuStub={id:'IMU',port:imuPort,loose:socket(imuPoint.clone().add(new V(.012,.015,.012)),new V(0,-1,0))}
  board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
  const tofModel=new T.Group()
  fitToF(tofModel,T,frames)
@@ -564,6 +596,7 @@ async function buildWires(){
    obj.quaternion.setFromUnitVectors(new V(0,0,1),port.normal)
    scene.add(obj)
  }
+ addHousing(imuHub,.008,.0046,.0066)
  hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066))
  addHousing(j14,.006,.004,.005)
  if(!hd)for(const pair of sockets.values())for(const port of pair)addHousing(port,.0042,.007,.003)
@@ -619,7 +652,7 @@ async function buildWires(){
    const mid=box.getCenter(new V()),span=Math.max(.065,box.getSize(new V()).length())
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
-   const socketView=route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
+   const socketView=route[n]?.[0]==='IMU'?imuHub:route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1]
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -643,12 +676,17 @@ async function buildWires(){
      return row
    }))
    hint.textContent=route[n]?'拖动 '+name(route[n][0])+' 旁的黄色插头到 '+name(route[n][1])+' 的青色圆环，变绿后松手。':'✓ 本组接线完成。可旋转检查线路，或切换下一组。'
+   if(preparing===imuStub){
+     hint.textContent=n?'IMU 端已插好。带线安装测量板，另一端留给 HUB。':'安装前先将黄色插头拖到 IMU 板的青色接口。'
+   }else if(guide?.id==='body'&&route[n]?.[0]==='IMU'){
+     hint.textContent='把 IMU 预留线的另一端接到 HUB 背面。'
+   }
    if(preparing===tofStub){
      hint.textContent=n?'ToF 端已接好。留出另一端，安装 HAT 后再接 J5。':'将黄色插头拖到 ToF 模块的青色接口，另一端暂时留空。'
    }else if(guide?.id==='face'&&route[n]?.[0]==='ToF'){
      hint.textContent='把 ToF 模块预留的另一端接到 HAT J5。'
    }
-   if(preparing&&preparing!==tofStub){
+   if(preparing&&preparing!==tofStub&&preparing!==imuStub){
      const {id,pin,loose,destination}=preparing
      const to32=guide.id==='leadTo32'
      const label=to32?'32 号偏航舵机':id===33?'HAT J14':'颈部 31 号'
@@ -686,6 +724,7 @@ async function buildWires(){
  }
  function ends(k){
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
+   if(route[k][0]==='IMU')return [imuPort,imuHub].map(terminal)
    if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
    if(joining&&k===0)return [reserves.lead34.port,leads[2][2][0]].map(terminal)
    return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
@@ -747,14 +786,15 @@ async function buildWires(){
      ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText(label,x,top+17)
      return {x,y}
    }
+   const finishIMU=guide?.id==='body'&&a==='IMU'
    const finishToF=guide?.id==='face'&&a==='ToF'
-   handle=endpoint(src,sign,finishToF?'ToF 预留线':finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
+   handle=endpoint(src,sign,finishIMU?'IMU 预留线':finishToF?'ToF 预留线':finish32&&!n?'34 预留线':finishHat?'33 预留线':joining&&n===0?'34 预留线':name(a)+(typeof a==='number'?' · 出':''),'#263e53')
    const callout=endpoint(dst,-sign,name(b)+(typeof b==='number'?' · 入':''),'#00796f')
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
      handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
-   if(finishToF){
-     const tip=terminal(tofStub.loose)
+   if(finishIMU||finishToF){
+     const tip=terminal((finishIMU?imuStub:tofStub).loose)
      if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>50&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
    }
    if(finishHat||finish32&&!n){
@@ -799,7 +839,7 @@ async function buildWires(){
  $('#wireHome').onclick=home
  return {cancel,show(i){
    finish32=guide?.id==='face'&&i===2&&guide.offset===3
-   preparing=guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
+   preparing=guide?.id==='imuLead'?imuStub:guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
@@ -862,7 +902,7 @@ const bolts=course.value==='bolts'
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'两侧外壳已安装。最后将电池对准电池仓。本课只练习对位，模拟上电留到整机拼装结束。',
-   imu:'找到电池仓背板上的安装位置，观察白色端子的朝向。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
+   imu:'带着预插线安装 IMU，另一端留给 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
@@ -964,6 +1004,9 @@ const bolts=course.value==='bolts'
    }else if(id)at=total
    return {id,at,tab,offset,count:length,title,start}
  })
+ const imuIndex=steps3.findIndex(row=>row.mesh==='imu')
+ if(id==='body'&&wired(id)>=1)saveWired('imuLead',1)
+ const preIMU={id:'imuLead',at:imuIndex,tab:5,offset:0,count:1,title:'IMU 预插线 · 留给 HUB 背面',start:0}
  const tofStep=steps3.findIndex(row=>row.mesh==='tof')+1
  if(id==='face'&&wired(id)>=5)saveWired('tofLead',1)
  const preToF={id:'tofLead',at:tofStep,tab:4,offset:1,count:1,title:'ToF 模块预插线 · 留给 HAT J5',start:0}
@@ -971,6 +1014,7 @@ const bolts=course.value==='bolts'
  const pre32={id:'leadTo32',at:0,tab:2,offset:3,count:1,title:'34 号第二根线 · 留给 32 号',start:0}
  const pre33={id:'lead33',at:1,tab:2,offset:5,count:1,title:'33 号预插线 · 另一端留给 HAT J14',start:0}
  function pending(){
+   if(id==='body'&&n>=imuIndex&&!imuReady())return preIMU
    if(id==='face'&&!wired('lead34'))return pre34
    if(id==='face'&&!wired('leadTo32'))return pre32
    if(id==='face'&&n>=1&&!wired('lead33'))return pre33
@@ -1238,17 +1282,7 @@ if(!course.value||motors){
        records.forEach((r,i)=>{if(r.mesh==='xl330')pair.expandByObject(groups[i])})
        pair.getCenter(root.position);root.position.z=pair.max.z+.0072
      }else{
-       const ref=new V(-.021,.00007,-.0147).applyMatrix4(frames.trunk_base)
-       if(imu){
-         imu.applyMatrix4(new T.Matrix4().set(0,0,1,0,-1,0,0,0,0,-1,0,0,0,0,0,1))
-         root.add(imu)
-         const box=new T.Box3().setFromObject(root),c=box.getCenter(new V())
-         root.position.set(ref.x-box.min.x-.0024,ref.y-c.y,ref.z-c.z)
-       }else{
-         block(root,1.6,20,12,0,0,0,0x346fa2)
-         block(root,4,8,4,2.8,0,4,0xffffff)
-         root.position.copy(ref)
-       }
+       mountIMU(T,frames,root,imu)
      }
      mount(row.mesh,root,accessoryNames[row.mesh]+(row.mesh==='imu'&&imu?'':'（示意）'))
    }
@@ -1707,7 +1741,33 @@ if(!course.value||motors){
    }
    group.children[0].add(tofCables.get(connected))
  }
+ const imuCables=new Map()
+ function showImuLead(){
+   if(id!=='body')return
+   const root=groups[imuIndex].children[0]
+   for(const cable of imuCables.values())cable.removeFromParent()
+   if(!imuReady()||n<imuIndex)return
+   const connected=wired(id)>=1
+   if(!imuCables.has(connected)){
+     const start=root.userData.imuSocket.clone()
+     const tip=start.clone().add(new V(.012,.015,.012))
+     const points=[start,start.clone().add(new V(.008,0,0)),tip]
+     if(connected){
+       const hub=groups[steps3.findIndex(row=>row.mesh==='hub')].children[0]
+       const end=hub.position.clone().sub(root.position).add(new V(-.0011,-.0045,-.0074))
+       points.push(end.clone().add(new V(0,0,-.007)),end)
+     }
+     const curve=new T.CatmullRomCurve3(points)
+     const wire=new T.Mesh(new T.TubeGeometry(curve,40,.0008,8,false),new T.MeshStandardMaterial({color:0x18839f}))
+     const plug=new T.Mesh(new T.BoxGeometry(.006,.003,.003),new T.MeshStandardMaterial({color:connected?0xfff6df:0xffbc2a}))
+     plug.position.copy(points.at(-1))
+     wire.add(plug)
+     imuCables.set(connected,wire)
+   }
+   root.add(imuCables.get(connected))
+ }
  function refresh(){
+   showImuLead()
    showTofLead()
    showJumper(34);showJumper(34,true);showJumper(33)
    clearTimeout(preview);drag=null;orbit.enabled=true
@@ -1765,9 +1825,9 @@ if(!course.value||motors){
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count+4*Number(id==='face')
+     const combined=total+count+4*Number(id==='face')+Number(id==='body')
      $('progress').max=combined
-     $('progress').value=n+wired(id)+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
+     $('progress').value=n+wired(id)+Number(id==='body'&&imuReady())+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
      $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
      if(id==='face'){
@@ -1786,6 +1846,12 @@ if(!course.value||motors){
        lead.className=tofReady()?'done':task===preToF?'active':''
        lead.textContent=(tofReady()?'✓ ':'↳ ')+'ToF 预插线 · 留给 HAT J5'
        rows[tofStep-1].after(lead)
+     }
+     if(id==='body'){
+       const lead=document.createElement('li')
+       lead.className=imuReady()?'done':task===preIMU?'active':''
+       lead.textContent=(imuReady()?'✓ ':'↳ ')+'预插 IMU 线 · 留给 HUB'
+       rows[imuIndex].before(lead)
      }
      for(const t of tasks.slice().reverse()){
        const done=wired(id)>=t.start+t.count
@@ -1883,14 +1949,15 @@ if(!course.value||motors){
  }
  canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)refresh()}
  $('#undo').onclick=()=>{
-   if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
+   if(id==='body'&&n===imuIndex&&imuReady())saveWired('imuLead',0)
+   else if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
    else if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
    else if(n)n--
    else if(id==='face'&&wired('leadTo32'))saveWired('leadTo32',0)
    else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(id==='body')saveWired('imuLead',0);if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
@@ -1900,7 +1967,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
- if([pre34,pre32,pre33,preToF].includes(pending())&&!lab.open)connect()
+ if([pre34,pre32,pre33,preToF,preIMU].includes(pending())&&!lab.open)connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
