@@ -1355,15 +1355,23 @@ function speakerModel(){
    mount(base,total,prefix+'滑轮底板')
    mount(link,0,prefix+'滑轮连接件')
    for(const sign of [1,-1]){
-     const tag=sign>0?'前':'后',index=sign>0?1:3,x=sign*span
-     const bearing=new T.Group(),wheel=new T.Group()
-     ring(bearing,3,6,3,steel,x,0,hubZ,.65)
-     for(const k of [-1,1])ring(bearing,3.7,5.4,.24,black,x,k*1.52,hubZ)
+     const tag=sign>0?'前':'后',start=sign>0?1:5,x=sign*span
      const profile=[[6,-4.5],[8,-4.5],[9.6,-4.1],[10.6,-3],[radius,-1.5],[radius,1.5],[10.6,3],[9.6,4.1],[8,4.5],[6,4.5],[6,-4.5]]
-     part(wheel,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),80),0x35bbaa,x,0,hubZ)
-     for(const k of [-1,1])ring(wheel,7,7.55,.35,0x187c78,x,k*4.5,hubZ)
-     mount(bearing,index,tag+'轮轴承 6×12×3')
-     mount(wheel,index+1,tag+'轮 TPU 滑轮')
+     function tire(root){
+       part(root,new T.LatheGeometry(profile.map(p=>new T.Vector2(...p)),80),0x35bbaa,x,0,hubZ)
+       for(const k of [-1,1])ring(root,7,7.55,.35,0x187c78,x,k*4.5,hubZ)
+     }
+     function bearing(root,y){
+       ring(root,3,6,3,steel,x,y,hubZ,.65)
+       for(const k of [-1,1])ring(root,3.7,5.4,.24,black,x,y+k*1.52,hubZ)
+     }
+     const tireOnly=new T.Group(),outside=new T.Group(),inside=new T.Group(),assembled=new T.Group()
+     tire(tireOnly);bearing(outside,5.55);bearing(inside,-5.55)
+     tire(assembled);bearing(assembled,5.55);bearing(assembled,-5.55)
+     mount(tireOnly,start,tag+' TPU 轮胎')
+     mount(outside,start+1,tag+'外侧轴承 6×12×3')
+     mount(inside,start+2,tag+'内侧轴承 6×12×3')
+     mount(assembled,start+3,tag+'轮总成（双侧轴承）')
    }
  }
  const footParts=new Set(['ankle_left','ankle_right','foot_left','foot_right','sole_left','sole_right'])
