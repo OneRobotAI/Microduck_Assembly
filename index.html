@@ -68,7 +68,7 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　39</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　40</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -232,8 +232,8 @@ const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3
 const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
 // Mechanical milestone, wiring lesson, first connection, count, caption.
 const assemblyWires={
- rightLeg:[[13,0,2,3,'右腿舵机串']],
- leftLeg:[[13,1,2,3,'左腿舵机串']],
+ rightLeg:[[12,0,2,3,'右腿舵机串']],
+ leftLeg:[[12,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
  face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控对插与 ToF 预留线接 J5'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
  body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20']],
@@ -614,6 +614,7 @@ async function buildWires(){
    obj.applyMatrix4(frame)
    if(servo)servoSockets(id,frame)
    if(g.mesh==='leg')shinParts.set(g.body==='leg'?24:14,{obj,geo,frame})
+   obj.userData.thighCover=/^upper_leg_(left|right)$/.test(g.mesh)
    register(obj,id)
  }
  function board(id,p,w,h){
@@ -774,6 +775,7 @@ async function buildWires(){
    for(const [obj,id] of parts)obj.traverse(m=>{
      if(!m.isMesh)return
      m.visible=threading?obj===threading.obj||id===threading.num:!preparing||id===preparing.id
+     if(ankleFinish&&obj.userData.thighCover)m.visible=false
      const solid=threading?obj===threading.obj:focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
@@ -1075,8 +1077,8 @@ const bolts=course.value==='bolts'
    tips[shinMotor]='带线固定 '+ankle+' 号踝舵机。接下来把预留线穿过支架中孔，再安装脚部。'
    tips[shinLink-1]='把装好的脚部对准 '+ankle+' 号踝舵机，脚底垫朝下。'
    tips[shinLink]='拖动小腿和脚部总成，将小腿上端对准大腿的 '+knee+' 号膝舵机。'
-   tips[2]='两颗舵机已固定到 CNC 板上。先安装轴承，三角挡板留到插线前。'
-   tips[steps3.length-1]='小腿总成已连接。将三角挡板的两个孔对齐并固定，完成后再插线。'
+   tips[2]='两颗舵机已固定到 CNC 板上。先安装轴承，三角挡板等腿部接线完成后再装。'
+   tips[steps3.length-1]='腿部舵机线已接好。整理线束，避开两个安装孔，最后固定三角挡板。'
  }
  const total=labels.length
  let powered=false
@@ -1089,7 +1091,8 @@ const bolts=course.value==='bolts'
    if(id==='face'||id==='body'){
      const mesh=id==='body'?(at===9?'hub':'np_f970'):({10:'pcb__raspberry_pi_zero_2_w',11:'elec_rpi_robot_hat_pcb',12:'speaker'})[at]
      if(mesh)at=steps3.findIndex(row=>row.mesh===mesh)+1||at
-   }else if(id)at=total
+   }else if(legLesson)at=shinLink+1
+   else if(id)at=total
    return {id,at,tab,offset,count:length,title,start}
  })
  const imuIndex=steps3.findIndex(row=>row.mesh==='imu')
@@ -1498,6 +1501,7 @@ if(!course.value||motors){
  let n=0,drag=null,preview=0
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
+ if(legLesson&&n===total&&wired(id)<3)n=shinLink+1
  // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
  const namePins=groups.map((group,i)=>{
    group.updateWorldMatrix(true,true)
@@ -2103,7 +2107,7 @@ if(!course.value||motors){
  $('#home').disabled=false;$('#home').onclick=()=>{refresh();home()}
  new ResizeObserver(home).observe(canvas)
  refresh();home()
- if([pre34,pre32,pre33,preToF,preIMU,preAnkle,passAnkle].includes(pending())&&!lab.open)connect()
+ if(!lab.open&&(legLesson||[pre34,pre32,pre33,preToF,preIMU].includes(pending())))connect()
 }
 if(!flat)start().catch(e=>{
  console.error(e);status.textContent='3D 加载失败，请检查网络和 WebGL，或切换到二维练习。'
