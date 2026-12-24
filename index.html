@@ -74,7 +74,7 @@ main.studio section{min-width:0}
 #powerAlert.compact strong{font-size:18px}
 #powerAlert.compact span{display:none}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　66</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　67</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -712,6 +712,26 @@ function speakerTerminal(V,hatFrame){
    axis:new V(1,0,0).transformDirection(hatFrame)
  }
 }
+function routeServos(chain,index,source,sockets,origins,j14){
+   const edges=[]
+   for(const [k,id] of chain.entries()){
+     const [a,b]=sockets.get(id)
+     const next=origins.get(chain[k+1])||(index===2?j14.p:null)
+     const cost=(input,output)=>source.p.distanceTo(input.p)+(next?output.p.distanceTo(next):0)
+     const swap=id===10||id===20?source.p.distanceTo(a.p)>source.p.distanceTo(b.p):cost(a,b)>cost(b,a)
+     edges.push([source,swap?b:a])
+     source=swap?a:b
+   }
+   if(index===2)edges.push([source,j14])
+   return edges
+ }
+function servoPair(V,frame,adapter){
+ const m=frame.clone().multiply(adapter),normal=new V(0,0,-1).transformDirection(m)
+ return [-.0066,.0066].map(x=>{
+   const p=new V(x,-.009,-.0205).applyMatrix4(m)
+   return {p,normal,tail:p.clone().addScaledVector(normal,.009)}
+ })
+}
 async function buildWires(){
  const {T,OrbitControls,model,data,hd,load}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
@@ -733,10 +753,7 @@ async function buildWires(){
  function servoSockets(id,frame){
    servoFrames.set(id,frame.clone())
    origins.set(id,new V().applyMatrix4(frame))
-   const hdFrame=frame.clone().multiply(adapter)
-   const normal=new V(0,0,-1).transformDirection(hdFrame)
-   sockets.set(id,[-.0066,.0066].map(x=>socket(
-     new V(x,-.009,-.0205).applyMatrix4(hdFrame),normal)))
+   sockets.set(id,servoPair(V,frame,adapter))
  }
  const shinParts=new Map()
  const ports=new Map(),parts=[]
@@ -817,20 +834,7 @@ async function buildWires(){
  if(!detailed)addHousing(j14,.006,.004,.005,'HAT')
  if(!hd)for(const [id,pair] of sockets)for(const port of pair)addHousing(port,.0042,.007,.003,id)
  // Assign both sockets once per servo so consecutive leads never share a plug.
- const leads=chains.map((chain,index)=>{
-   const edges=[]
-   let source=hubSockets[index]
-   for(const [k,id] of chain.entries()){
-     const [a,b]=sockets.get(id)
-     const next=origins.get(chain[k+1])||(index===2?j14.p:null)
-     const cost=(input,output)=>source.p.distanceTo(input.p)+(next?output.p.distanceTo(next):0)
-     const swap=id===10||id===20?source.p.distanceTo(a.p)>source.p.distanceTo(b.p):cost(a,b)>cost(b,a)
-     edges.push([source,swap?b:a])
-     source=swap?a:b
-   }
-   if(index===2)edges.push([source,j14])
-   return edges
- })
+ const leads=chains.map((chain,index)=>routeServos(chain,index,hubSockets[index],sockets,origins,j14))
  function reserve(id,port,destination){
    const tip=port.tail.clone().lerp(destination.p,.6)
    const loose=socket(tip,port.tail.clone().sub(tip).normalize())
@@ -1313,7 +1317,7 @@ const bolts=course.value==='bolts'
    tips[shinLink-1]='把装好的脚部对准 '+ankle+' 号踝舵机，脚底垫朝下。'
    tips[shinLink]='拖动小腿和脚部总成，将小腿上端对准大腿的 '+knee+' 号膝舵机。'
    tips[2]='两颗舵机已固定到 CNC 板上。先安装轴承，三角挡板等腿部接线完成后再装。'
-   tips[steps3.length-1]='腿部舵机线已接好。整理线束，避开两个安装孔，最后固定三角挡板。'
+   tips[steps3.length-1]='三段舵机线已自动接入端口。整理线束，避开两个安装孔，最后固定三角挡板。'
  }
  const total=labels.length
  if(skate)lessonSizes.skateLeft=lessonSizes.skateRight=total
@@ -1891,6 +1895,7 @@ if(!course.value||motors){
  $('#spread').oninput=spread
  $('#toggle').onclick=()=>{
    exploring=!exploring
+   showLegWires()
    updatePowerAlert()
    showHipLines()
    showSpeakerPair()
@@ -1911,7 +1916,7 @@ if(!course.value||motors){
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
  if(id==='body'&&n>hubStep&&wired(id)<wireTotal(id))n=hubStep
- if(legLesson&&n===total&&wired(id)<3)n=shinLink+1
+
  // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
  const namePins=groups.map((group,i)=>{
    group.updateWorldMatrix(true,true)
@@ -2403,6 +2408,40 @@ if(!course.value||motors){
    group.children[0].add(tofCables.get(connected))
  }
  const imuCables=new Map()
+ let legWires
+ function showLegWires(){
+   if(!legLesson)return
+   const active=!exploring&&n>shinLink&&wired(id)>=3
+   if(legWires){legWires.visible=active;return}
+   if(!active)return
+   const index=id==='rightLeg'?0:1,chain=chains[index]
+   const sockets=new Map(),origins=new Map(),hips=new T.Box3()
+   for(const g of data.geoms){
+     if(g.mesh!=='xl330')continue
+     const num=motor(g),frame=matrix(g).premultiply(frames[g.body])
+     if(num===10||num===20){
+       const model=hd?servoModel():new T.Mesh(geometry.get(g.mesh))
+       model.applyMatrix4(frame);hips.expandByObject(model)
+     }
+     origins.set(num,new V().applyMatrix4(frame))
+     sockets.set(num,servoPair(V,frame,adapter))
+   }
+   const hub=origins.get(10).clone().lerp(origins.get(20),.5)
+   hub.z=hips.max.z+.0072
+   const source={p:hub.add(hubOffset(V,index?'left':'right'))}
+   const edges=routeServos(chain,index,source,sockets,origins)
+   legWires=new T.Group();scene.add(legWires)
+   const link=steps3[shinLink]
+   shinOpening??=shinSlot(T,geometry.get('leg'),matrix(link).premultiply(frames[link.body]),origins.get(ankleID))
+   for(const k of [2,3,4]){
+     const [a,b]=edges[k]
+     const points=[a.p,a.p.clone().addScaledVector(a.normal,.004),a.tail]
+     if(k===4)points.push(shinOpening.exit,shinOpening.center,shinOpening.entry)
+     points.push(b.tail,b.p.clone().addScaledVector(b.normal,.004),b.p)
+     const curve=new T.CatmullRomCurve3(points,false,'catmullrom',.24)
+     legWires.add(new T.Mesh(new T.TubeGeometry(curve,80,.00082,10,false),new T.MeshStandardMaterial({color:0xff9626})))
+   }
+ }
  const ankleLines=new Map()
  let shinOpening
  function showAnkleLine(){
@@ -2411,7 +2450,8 @@ if(!course.value||motors){
    const state=wired(ankleKey)
    if(!state||n<shinMotor||!wired('anklePin'+ankleID))return
    const servo=groups[shinMotor].children[0]
-   const mode=wired(id)>=3?'connected':state
+   if(n>shinLink&&wired(id)>=3)return
+   const mode=state
    if(!ankleLines.has(mode)){
      const transform=g=>matrix(g).premultiply(frames[g.body])
      const sf=transform(steps3[shinMotor]),inv=sf.clone().invert()
@@ -2423,12 +2463,11 @@ if(!course.value||motors){
      if(state===1)points.push(start.clone().addScaledVector(normal,.019))
      else{
        points.push(...[shinOpening.entry,shinOpening.center,shinOpening.exit].map(local))
-       if(mode==='connected')points.push(new V(...['x','y','z'].map(axis=>wired('knee'+ankleID+axis))))
-       else points.push(local(shinOpening.exit.clone().addScaledVector(shinOpening.normal,.009)))
+       points.push(local(shinOpening.exit.clone().addScaledVector(shinOpening.normal,.009)))
      }
      const curve=new T.CatmullRomCurve3(points)
      const line=new T.Mesh(new T.TubeGeometry(curve,60,.0008,8,false),new T.MeshStandardMaterial({color:0xff9320}))
-     const plug=new T.Mesh(new T.BoxGeometry(.004,.006,.003),new T.MeshStandardMaterial({color:mode==='connected'?0xf8f3ea:0xffbd28}))
+     const plug=new T.Mesh(new T.BoxGeometry(.004,.006,.003),new T.MeshStandardMaterial({color:0xffbd28}))
      plug.position.copy(points.at(-1))
      plug.quaternion.setFromUnitVectors(new V(0,0,1),curve.getTangent(1))
      line.add(plug);ankleLines.set(mode,line)
@@ -2514,7 +2553,9 @@ if(!course.value||motors){
  $('#demo').addEventListener('click',compactAlert,true)
  function refresh(){
    updatePowerAlert()
+   if(legLesson&&n>shinLink&&wired(ankleKey)>=2&&wired(id)!==3)saveWired(id,3)
    showAnkleLine()
+   showLegWires()
    showImuLead()
    showHipLines()
    showTofLead()
