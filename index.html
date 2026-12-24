@@ -68,8 +68,13 @@ main.studio section{min-width:0}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
+#powerAlert{position:absolute;z-index:20;top:50%;left:50%;transform:translate(-50%,-50%);width:min(90%,390px);padding:18px 14px;background:#fff5d6;border:3px solid #cf3819;border-radius:14px;box-shadow:0 6px 24px #42210038;color:#68210c;text-align:center;font-size:16px;line-height:1.6;pointer-events:none;user-select:none}
+#powerAlert strong{display:block;font-size:clamp(22px,3vw,30px);color:#b3230b}
+#powerAlert.compact{top:10px;transform:translateX(-50%);width:auto;white-space:nowrap;padding:4px 15px}
+#powerAlert.compact strong{font-size:18px}
+#powerAlert.compact span{display:none}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　63</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　64</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -1844,6 +1849,7 @@ if(!course.value||motors){
  $('#spread').oninput=spread
  $('#toggle').onclick=()=>{
    exploring=!exploring
+   updatePowerAlert()
    showHipLines()
    showSpeakerPair()
    showCameraRibbon()
@@ -2439,7 +2445,27 @@ if(!course.value||motors){
    }
    root.add(imuCables.get(connected))
  }
+ const powerAlert=document.createElement('div')
+ powerAlert.id='powerAlert'
+ powerAlert.hidden=true
+ powerAlert.setAttribute('role','alert')
+ powerAlert.innerHTML='<strong>⚠ 暂勿上电</strong><span>整机拼装完成并检查接线后，再上电。</span>'
+ canvas.parentElement.append(powerAlert)
+ function updatePowerAlert(){
+   const batteryStep=n<total&&(id==='body'?steps3[n]?.mesh==='np_f970':!id&&n===total-1)
+   powerAlert.hidden=exploring||!(batteryStep||id==='body'&&n===total)
+   if(powerAlert.dataset.step!==String(n)){
+     powerAlert.dataset.step=String(n)
+     powerAlert.classList.remove('compact')
+   }
+ }
+ const compactAlert=()=>{if(!powerAlert.hidden)powerAlert.classList.add('compact')}
+ canvas.addEventListener('pointerdown',compactAlert,true)
+ canvas.addEventListener('wheel',compactAlert,{passive:true})
+ take.addEventListener('pointerdown',compactAlert)
+ $('#demo').addEventListener('click',compactAlert,true)
  function refresh(){
+   updatePowerAlert()
    showAnkleLine()
    showImuLead()
    showHipLines()
