@@ -512,6 +512,39 @@ function tofLeadPoints(T,frames,data,matrix){
    tip:new V(-.017,.018,-.004).applyMatrix4(board),
    end:new V(.0008-.029,-.0068+.0115,.005+.004).applyMatrix4(h),axis:new V(0,0,1).transformDirection(h)}
 }
+// Find a clear vertical passage along the midline between the hip servos.
+function imuPassage(T,frames,data,geometry,matrix,start){
+ const V=T.Vector3,base=data.geoms.find(g=>g.mesh==='trunk_base')
+ const origin=new V().applyMatrix4(frames.trunk_base)
+ const plate=new T.Mesh(geometry.get(base.mesh),new T.MeshBasicMaterial({side:T.DoubleSide}))
+ plate.applyMatrix4(matrix(base).premultiply(frames[base.body]))
+ plate.updateMatrixWorld(true)
+ const ray=new T.Raycaster(new V(),new V(0,0,1),0,.024)
+ const open=(x,y)=>{
+   ray.ray.origin.set(x,y,origin.z-.012)
+   return ray.intersectObject(plate,false).length===0
+ }
+ const mid=origin.y,runs=[]
+ let first=null
+ for(let i=-40;i<=40;i++){
+   const x=origin.x+i*.0005
+   const free=[0,-.0013,.0013].every(d=>open(x,mid+d))
+   if(free&&first===null)first=i
+   if(!free&&first!==null){
+     if(first>-40&&i-first>=6)runs.push({x:origin.x+(first+i-1)*.00025,width:i-first})
+     first=null
+   }
+ }
+ plate.material.dispose()
+ const preferred=start.x+.012
+ runs.sort((a,b)=>Math.abs(a.x-preferred)-Math.abs(b.x-preferred)||b.width-a.width)
+ const x=runs[0]?.x??Array.from({length:61},(_,i)=>origin.x+(i-30)*.0005)
+   .sort((a,b)=>Math.abs(a-preferred)-Math.abs(b-preferred))
+   .find(v=>[0,-.001,.001].every(d=>open(v+d,mid)&&open(v,mid+d)))??preferred
+ const entry=new V(x,mid,origin.z-.004)
+ const exit=new V(x,mid,origin.z+.004)
+ return [start.clone(),start.clone().add(new V(.003,0,0)),entry,exit,new V(x,mid,origin.z+.016)]
+}
 function mountIMU(T,frames,root,imu){
  const V=T.Vector3
    function block(root,w,d,h,x,y,z,color){
@@ -674,7 +707,8 @@ async function buildWires(){
  register(imuRoot,'IMU')
  const imuPort=socket(imuPoint,new V(1,0,0))
  const imuHub=socket(hub.clone().add(new V(-.0011,-.0045,-.0074)),new V(0,0,-1))
- const imuStub={id:'IMU',port:imuPort,loose:socket(imuPoint.clone().add(new V(.012,.015,.012)),new V(0,-1,0))}
+ const imuPath=imuPassage(T,frames,data,geometry,matrix,imuPoint)
+ const imuStub={id:'IMU',port:imuPort,loose:socket(imuPath.at(-1),new V(0,0,-1))}
  board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
  const tofModel=new T.Group()
  fitToF(tofModel,T,frames)
@@ -791,7 +825,7 @@ async function buildWires(){
    if(preparing===imuStub){
      hint.textContent=n?'IMU 端已插好。带线安装测量板，另一端留给 HUB。':'安装前先将黄色插头拖到 IMU 板的青色接口。'
    }else if(guide?.id==='body'&&route[n]?.[0]==='IMU'){
-     hint.textContent='把 IMU 预留线的另一端接到 HUB 背面。'
+     hint.textContent='将 IMU 线从两颗舵机之间的底板孔穿出，再接到 HUB 背面。'
    }
    if(preparing===camStub){
      hint.textContent=n?'带排线安装摄像头，另一端留给瑞莎 CSI。':'先将排线拖到摄像头侧的青色插口。'
@@ -861,7 +895,7 @@ async function buildWires(){
    if(route[k][1]==='主控 CSI'){
      return [terminal(camStub.port),terminal(csi)]
    }
-   if(route[k][0]==='IMU')return [imuPort,imuHub].map(terminal)
+   if(route[k][0]==='IMU')return [{...terminal(imuPort),via:imuPath.map(screen)},terminal(imuHub)]
    if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
    if(joining&&k===0)return [reserves.lead34.port,leads[2][2][0]].map(terminal)
    return leads[tab]?leads[tab][offset+k].map(terminal):route[k].map(id=>screen(point(id)))
@@ -872,7 +906,12 @@ async function buildWires(){
  }
  function cable(a,b,color){
    ctx.beginPath();ctx.moveTo(a.x,a.y)
-   if(a.tail){
+   if(a.via||b.via||preparing===imuStub&&n&&a.tail&&b.tail){
+     const path=a.via||b.via||imuPath.slice().reverse().map(screen)
+     for(const p of path)ctx.lineTo(p.x,p.y)
+     if(b.tail&&a.via)ctx.lineTo(b.tail.x,b.tail.y)
+     ctx.lineTo(b.x,b.y)
+   }else if(a.tail){
      const t=b.tail||b
      ctx.lineTo(a.tail.x,a.tail.y)
      ctx.quadraticCurveTo((a.tail.x+t.x)/2+8,(a.tail.y+t.y)/2+15,t.x,t.y)
@@ -1073,7 +1112,7 @@ const bolts=course.value==='bolts'
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'对准香蕉板的正负极触点，将 NP-F550 装入电池仓，无需另接电池线。',
-   imu:'带着预插线安装 IMU，另一端留给 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
+   imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将带排线的摄像头总成装入面板，排线留在内侧，避免夹线。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
@@ -2263,15 +2302,17 @@ if(!course.value||motors){
    const connected=wired(id)>=1
    if(!imuCables.has(connected)){
      const start=root.userData.imuSocket.clone()
-     const tip=start.clone().add(new V(.012,.015,.012))
-     const points=[start,start.clone().add(new V(.008,0,0)),tip]
+     const points=imuPassage(T,frames,data,geometry,matrix,start.add(root.position)).map(p=>p.sub(root.position))
      if(connected){
        const hub=groups[steps3.findIndex(row=>row.mesh==='hub')].children[0]
        const end=hub.position.clone().sub(root.position).add(new V(-.0011,-.0045,-.0074))
-       points.push(end.clone().add(new V(0,0,-.007)),end)
+       const approach=end.clone().add(new V(0,0,-.003))
+       const rise=points.at(-1)
+       rise.z=Math.max(points[3].z+.002,approach.z-.003)
+       points.push(new V(approach.x,rise.y,approach.z),approach,end)
      }
-     const curve=new T.CatmullRomCurve3(points)
-     const wire=new T.Mesh(new T.TubeGeometry(curve,40,.0008,8,false),new T.MeshStandardMaterial({color:0x18839f}))
+     const curve=new T.CatmullRomCurve3(points,false,"catmullrom",.18)
+     const wire=new T.Mesh(new T.TubeGeometry(curve,64,.0008,8,false),new T.MeshStandardMaterial({color:0x18839f}))
      const plug=new T.Mesh(new T.BoxGeometry(.006,.003,.003),new T.MeshStandardMaterial({color:connected?0xfff6df:0xffbc2a}))
      plug.position.copy(points.at(-1))
      wire.add(plug)
