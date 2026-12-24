@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　51</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　52</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -670,6 +670,9 @@ async function buildWires(){
    socket(hub.clone().add(new V(x,y,7.4*z).multiplyScalar(.001)),new V(0,0,z)))
  const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
  const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+ // CSI at the short edge of the Radxa, in the reference board stack frame.
+ const csi=socket(new V(.0615-.029,-.014+.0115,-.008+.004).applyMatrix4(hatFrame),
+   new V(1,0,0).transformDirection(hatFrame))
  const j14=socket(new V(.0041-.029,-.0149+.0115,.0067+.004).applyMatrix4(hatFrame),new V(0,0,1).transformDirection(hatFrame))
  function addHousing(port,w,h,d,owner){
    const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0xf8f4eb}))
@@ -713,7 +716,7 @@ async function buildWires(){
  }
  let preparing,joining=false,finishHat=false,finish32=false
  const base=id=>typeof id==='string'?id.split(' ')[0]:id
- const point=id=>ports.get(base(id))
+ const point=id=>id==='主控 CSI'?csi.p:ports.get(base(id))
  const name=id=>typeof id==='number'?id+' '+joint(id):id
  let tab,route,n,w,h,drag,handle,target,offset=0
  const hint=$('#wireHint'),back=$('#wireBack')
@@ -737,6 +740,9 @@ async function buildWires(){
    orbit.target.copy(mid)
    const view=new V(1,tab===1 ? .75 : -.75,.32).normalize()
    const socketView=threading||(ankleFinish&&n===2?leads[tab][4][0]:null)|| (route[n]?.[0]==='IMU'?imuHub:route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1])
+   if(route[n]?.[1]==='主控 CSI'||(!route[n]&&route.some(pair=>pair[1]==='主控 CSI'))){
+     view.copy(new V(.62,.23,-1).transformDirection(hatFrame))
+   }
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
    orbit.update();draw()
@@ -798,6 +804,7 @@ async function buildWires(){
        }
      }
    }
+   if(route[n]?.[1]==='主控 CSI')hint.textContent='将摄像头排线拖到瑞莎主控短边的 CSI 插槽，圆环变绿后松手。'
    if(finish32&&!n)hint.textContent='把 34 号上已预插的线头接到 32 号舵机。'
    if(finishHat&&!n)hint.textContent='将 33 号舵机预留的线头拖到 HAT J14。'
    if(joining&&!n)hint.textContent='把 34 号预留的线头接到颈部 31 号舵机。'
@@ -809,7 +816,7 @@ async function buildWires(){
      const solid=threading?obj===threading.obj:focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
-       mat.opacity=solid?1:id==='HAT'&&route[n]?.[0]==='摄像头' ? .24 : id&&visible.includes(id) ? .48 : .09
+       mat.opacity=solid?1:id==='HAT'&&(route[n]?.[0]==='摄像头'||(!route[n]&&route.length===1&&route[0][0]==='摄像头')) ? .24 : id&&visible.includes(id) ? .48 : .09
      }
    })
    home()
@@ -825,6 +832,10 @@ async function buildWires(){
    if(threading)return [terminal(threading.port),terminal(socket(threading.center,threading.normal))]
    if(ankleFinish&&k===2)return [terminal(socket(finishSlot.exit,finishSlot.normal)),terminal(leads[tab][4][0])]
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
+   if(route[k][1]==='主控 CSI'){
+     const src=screen(point('摄像头'))
+     return [{...src,tail:screen(point('摄像头').clone().addScaledVector(csi.normal,.008))},terminal(csi)]
+   }
    if(route[k][0]==='IMU')return [imuPort,imuHub].map(terminal)
    if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
    if(joining&&k===0)return [reserves.lead34.port,leads[2][2][0]].map(terminal)
