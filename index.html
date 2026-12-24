@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　54</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　55</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -591,6 +591,9 @@ function alignBoards(hat,cpu,geoms,matrix,frames,T){
      hat.applyMatrix4(mountFrame)
      cpu.applyMatrix4(mountFrame.clone().multiply(new T.Matrix4().makeTranslation(-.0035,-.0265,-.0086)))
 }
+function csiPosition(V,frame){
+ return new V(.0615-.029,-.014+.0115,-.008+.004).applyMatrix4(frame)
+}
 function speakerTerminal(V,hatFrame){
  return {
    p:new V(.0368-.029,-.0227+.0115,.0091+.004).applyMatrix4(hatFrame),
@@ -678,7 +681,7 @@ async function buildWires(){
  const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
  const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
  // CSI at the short edge of the Radxa, in the reference board stack frame.
- const csi=socket(new V(.0615-.029,-.014+.0115,-.008+.004).applyMatrix4(hatFrame),
+ const csi=socket(csiPosition(V,hatFrame),
    new V(1,0,0).transformDirection(hatFrame))
  // Green J1 screw terminal, relative to the HAT stack origin.
  const speakerJ1=speakerTerminal(V,hatFrame)
@@ -1695,6 +1698,7 @@ if(!course.value||motors){
  $('#toggle').onclick=()=>{
    exploring=!exploring
    showSpeakerPair()
+   showCameraRibbon()
    detail=null
    $('#toggle').textContent=exploring?'返回拼装':'查看爆炸图'
    $('#tools').hidden=!exploring
@@ -2093,6 +2097,51 @@ if(!course.value||motors){
    }
    if(!jumper.parent)servo.add(jumper)
  }
+ let cameraRibbon
+ function showCameraRibbon(){
+   if(id!=='face')return
+   const connected=!exploring&&n>=10&&wired(id)>=3
+   if(cameraRibbon){cameraRibbon.visible=connected;return}
+   if(!connected||!cameraBase)return
+   const hat=steps3.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
+   const frame=matrix(hat).premultiply(frames[hat.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+   const inv=frame.clone().invert()
+   const geo=geometry.get(cameraBase.mesh)
+   if(!geo)return
+   geo.computeBoundingBox()
+   const box=geo.boundingBox.clone().applyMatrix4(inv.clone().multiply(frames[cameraBase.body]).multiply(matrix(cameraBase)))
+   const start=box.getCenter(new V()),end=csiPosition(V,frame).applyMatrix4(inv)
+   // Leave the camera on the side facing the short edge of the board.
+   start.x=box.max.x-.0003
+   start.z=box.max.z-.001
+   const path=new T.CatmullRomCurve3([start,
+     new V(start.x+.004,start.y,start.z),
+     new V(end.x+.002,end.y,start.z),
+     new V(end.x+.005,end.y,(start.z+end.z)/2),
+     new V(end.x+.003,end.y,end.z),end])
+   cameraRibbon=new T.Group()
+   cameraRibbon.applyMatrix4(frame)
+   scene.add(cameraRibbon)
+   function strip(left,right,color,from=0,to=1,lift=0){
+     const vertices=[],indices=[]
+     for(let i=0;i<=64;i++){
+       const t=from+(to-from)*i/64,p=path.getPointAt(t),dir=path.getTangentAt(t)
+       p.x-=dir.z*lift;p.z+=dir.x*lift
+       for(const y of [left,right])vertices.push(p.x,p.y+y,p.z)
+       const k=i*2
+       if(i)indices.push(k-2,k-1,k,k,k-1,k+1)
+     }
+     const mesh=new T.BufferGeometry()
+     mesh.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+     mesh.setIndex(indices);mesh.computeVertexNormals()
+     cameraRibbon.add(new T.Mesh(mesh,new T.MeshStandardMaterial({color,side:T.DoubleSide,roughness:.56})))
+   }
+   strip(-.005,.005,0xdc8621)
+   for(const side of [-1,1]){
+     for(let i=-7;i<=7;i++)strip(i*.00062-.00009,i*.00062+.00009,0xffc65a,0,.89,side*.00005)
+     strip(-.005,.005,0x2856a0,.89,1,side*.00008)
+   }
+ }
  let speakerPair
  function showSpeakerPair(){
    if(id!=='face')return
@@ -2204,6 +2253,7 @@ if(!course.value||motors){
    showImuLead()
    showTofLead()
    showSpeakerPair()
+   showCameraRibbon()
    showJumper(34);showJumper(34,true);showJumper(33)
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
