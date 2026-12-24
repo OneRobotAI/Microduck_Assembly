@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　50</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　51</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -580,6 +580,17 @@ function shinSlot(T,geo,frame,servoCenter){
  const depth=size[thin]/2+.003
  return {center,normal,entry:side(-depth),exit:side(depth)}
 }
+function alignBoards(hat,cpu,geoms,matrix,frames,T){
+     const anchor=geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
+     const mountFrame=matrix(anchor).premultiply(frames[anchor.body])
+       .multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+       .multiply(new T.Matrix4().makeTranslation(-.029,.0115,.004))
+     const duplicates=[]
+     hat.traverse(o=>{if(/raspberry/i.test(o.name))duplicates.push(o)})
+     duplicates.forEach(o=>o.removeFromParent())
+     hat.applyMatrix4(mountFrame)
+     cpu.applyMatrix4(mountFrame.clone().multiply(new T.Matrix4().makeTranslation(-.0035,-.0265,-.0086)))
+}
 async function buildWires(){
  const {T,OrbitControls,model,data,hd,load}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
@@ -608,6 +619,14 @@ async function buildWires(){
  }
  const shinParts=new Map()
  const ports=new Map(),parts=[]
+ const [hatBoard,cpuBoard]=await Promise.all(['hat','radxa'].map(key=>
+   load(key+'.glb').then(asset=>asset.scene).catch(()=>null)))
+ const detailed=!!(hatBoard&&cpuBoard)
+ if(detailed){
+   alignBoards(hatBoard,cpuBoard,data.geoms,matrix,frames,T)
+   register(hatBoard,'HAT')
+   register(cpuBoard,'主控')
+ }
  const ids={elec_rpi_robot_hat_pcb:'HAT',pcb__raspberry_pi_zero_2_w:'主控',m12_lens_holder:'摄像头',speaker:'扬声器',np_f970:'NP-F550'}
  function register(obj,id){
    scene.add(obj);parts.push([obj,id])
@@ -617,6 +636,7 @@ async function buildWires(){
    const geo=geometry.get(g.mesh)
    if(!geo)continue
    const servo=g.mesh==='xl330',id=servo?motor(g):ids[g.mesh]
+   if(detailed&&(id==='HAT'||id==='主控'))continue
    const color=servo?0xcd423a:/pcb/.test(g.mesh)?0x168370:/speaker|lens|np_f970/.test(g.mesh)?0x253342:0xaabaca
    const obj=servo&&hd?servoModel():new T.Mesh(geo,new T.MeshStandardMaterial({color,side:T.DoubleSide}))
    const frame=matrix(g).premultiply(frames[g.body])
@@ -660,7 +680,7 @@ async function buildWires(){
  }
  addHousing(imuHub,.008,.0046,.0066,'HUB')
  hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066,'HUB'))
- addHousing(j14,.006,.004,.005,'HAT')
+ if(!detailed)addHousing(j14,.006,.004,.005,'HAT')
  if(!hd)for(const [id,pair] of sockets)for(const port of pair)addHousing(port,.0042,.007,.003,id)
  // Assign both sockets once per servo so consecutive leads never share a plug.
  const leads=chains.map((chain,index)=>{
@@ -789,7 +809,7 @@ async function buildWires(){
      const solid=threading?obj===threading.obj:focus.includes(id)
      for(const mat of [].concat(m.material)){
        mat.transparent=!solid;mat.depthWrite=solid
-       mat.opacity=solid?1:id&&visible.includes(id) ? .48 : .09
+       mat.opacity=solid?1:id==='HAT'&&route[n]?.[0]==='摄像头' ? .24 : id&&visible.includes(id) ? .48 : .09
      }
    })
    home()
@@ -1496,13 +1516,7 @@ if(!course.value||motors){
      if(source.includes('示意')||source.includes('占位'))tips[i]+=' 当前显示'+source+'。'
    }
    if(hat&&cpu){
-     const anchor=records.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
-     const mountFrame=matrix(anchor).premultiply(frames[anchor.body])
-       .multiply(new T.Matrix4().makeRotationY(Math.PI/2))
-       .multiply(new T.Matrix4().makeTranslation(-.029,.0115,.004))
-     hat.traverse(o=>{if(/raspberry/i.test(o.name))o.visible=false})
-     hat.applyMatrix4(mountFrame)
-     cpu.applyMatrix4(mountFrame.clone().multiply(new T.Matrix4().makeTranslation(-.0035,-.0265,-.0086)))
+     alignBoards(hat,cpu,records,matrix,frames,T)
      mount('elec_rpi_robot_hat_pcb',hat,'HAT 扩展板')
      mount('pcb__raspberry_pi_zero_2_w',cpu,'Radxa ZERO 3W')
      labels[records.findIndex(g=>g.mesh==='pcb__raspberry_pi_zero_2_w')]='Radxa ZERO 3W 主控'
