@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　55</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　56</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -592,7 +592,7 @@ function alignBoards(hat,cpu,geoms,matrix,frames,T){
      cpu.applyMatrix4(mountFrame.clone().multiply(new T.Matrix4().makeTranslation(-.0035,-.0265,-.0086)))
 }
 function csiPosition(V,frame){
- return new V(.0615-.029,-.014+.0115,-.008+.004).applyMatrix4(frame)
+ return new V(-.0035-.029,0,-.010+.004).applyMatrix4(frame)
 }
 function speakerTerminal(V,hatFrame){
  return {
@@ -682,7 +682,7 @@ async function buildWires(){
  const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
  // CSI at the short edge of the Radxa, in the reference board stack frame.
  const csi=socket(csiPosition(V,hatFrame),
-   new V(1,0,0).transformDirection(hatFrame))
+   new V(-1,0,0).transformDirection(hatFrame))
  // Green J1 screw terminal, relative to the HAT stack origin.
  const speakerJ1=speakerTerminal(V,hatFrame)
  const j1=socket(speakerJ1.p,speakerJ1.normal)
@@ -721,6 +721,10 @@ async function buildWires(){
  }
  const tof=tofLeadPoints(T,frames,data,matrix)
  const tofPort=socket(tof.start,tof.normal),j5=socket(tof.end,tof.axis)
+ const camDir=csi.normal.clone()
+ const camBox=new T.Box3().setFromObject(parts.find(([,key])=>key==='摄像头')[0])
+ const camEdge=new T.Ray(camBox.getCenter(new V()),camDir).intersectBox(camBox,new V())
+ const camStub={id:'摄像头',port:socket(camEdge,camDir),loose:socket(camEdge.clone().addScaledVector(camDir,.021),camDir.clone().negate())}
  const tofStub={id:'ToF',port:tofPort,loose:socket(tof.tip,tof.start.clone().sub(tof.tip).normalize())}
  let threading=null,ankleFinish=false,finishSlot
  const reserves={
@@ -756,7 +760,7 @@ async function buildWires(){
    const socketView=threading||(ankleFinish&&n===2?leads[tab][4][0]:null)|| (route[n]?.[0]==='IMU'?imuHub:route[n]?.[0]==='ToF'?j5:preparing?preparing.port:joining&&n===0?leads[2][2][0]:leads[tab]?.[offset+n]?.[1])
    if((route[n]||route.at(-1))?.[1]==='HAT J1')view.copy(new V(.18,.48,1).transformDirection(hatFrame))
    else if(route[n]?.[1]==='主控 CSI'||(!route[n]&&route.some(pair=>pair[1]==='主控 CSI'))){
-     view.copy(new V(.62,.23,-1).transformDirection(hatFrame))
+     view.copy(new V(-.62,.23,-1).transformDirection(hatFrame))
    }
    if(socketView)view.multiplyScalar(.42).add(socketView.normal).normalize()
    camera.position.copy(mid).addScaledVector(view,span*2.28/Math.min(1,camera.aspect))
@@ -786,7 +790,9 @@ async function buildWires(){
    }else if(guide?.id==='body'&&route[n]?.[0]==='IMU'){
      hint.textContent='把 IMU 预留线的另一端接到 HUB 背面。'
    }
-   if(preparing===tofStub){
+   if(preparing===camStub){
+     hint.textContent=n?'带排线安装摄像头，另一端留给瑞莎 CSI。':'先将排线拖到摄像头侧的青色插口。'
+   }else if(preparing===tofStub){
      hint.textContent=n?'ToF 端已接好。留出另一端，安装 HAT 后再接 J5。':'将黄色插头拖到 ToF 模块的青色接口，另一端暂时留空。'
    }else if(guide?.id==='face'&&route[n]?.[0]==='ToF'){
      hint.textContent='把 ToF 模块预留的另一端接到 HAT J5。'
@@ -805,7 +811,7 @@ async function buildWires(){
      }
    }
    if(ankleFinish&&n===2)hint.textContent='将穿过支架的预留线接到 '+route[n][1]+' 号膝舵机。'
-   if(!guide?.ankle&&preparing&&preparing!==tofStub&&preparing!==imuStub){
+   if(!guide?.ankle&&preparing&&preparing!==camStub&&preparing!==tofStub&&preparing!==imuStub){
      const {id,pin,loose,destination}=preparing
      const to32=guide.id==='leadTo32'
      const label=to32?'32 号偏航舵机':id===33?'HAT J14':'颈部 31 号'
@@ -850,8 +856,7 @@ async function buildWires(){
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
    if(route[k][1]==='HAT J1')return [screen(point('扬声器')),terminal(j1)]
    if(route[k][1]==='主控 CSI'){
-     const src=screen(point('摄像头'))
-     return [{...src,tail:screen(point('摄像头').clone().addScaledVector(csi.normal,.008))},terminal(csi)]
+     return [terminal(camStub.port),terminal(csi)]
    }
    if(route[k][0]==='IMU')return [imuPort,imuHub].map(terminal)
    if(route[k][0]==='ToF')return [tofPort,j5].map(terminal)
@@ -935,6 +940,10 @@ async function buildWires(){
    target=dst.tail?dst:callout
    if(dst.tail&&Math.hypot(handle.x-target.x,handle.y-target.y)<55)
      handle={x:target.x+(target.x>w/2?-65:65),y:target.y}
+   if(a==='摄像头'&&guide?.id==='face'){
+     const tip=terminal(camStub.loose)
+     if(tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20&&Math.hypot(tip.x-dst.x,tip.y-dst.y)>50)handle=tip
+   }
    if(finishIMU||finishToF){
      const tip=terminal((finishIMU?imuStub:tofStub).loose)
      if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>50&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
@@ -994,13 +1003,13 @@ async function buildWires(){
      if(guide.start===1)threading={...slot,num,obj:leg.obj,port}
    }
    finish32=guide?.id==='face'&&i===2&&guide.offset===3
-   preparing=guide?.id==='imuLead'?imuStub:guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
+   preparing=guide?.id==='cameraLead'?camStub:guide?.id==='imuLead'?imuStub:guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
    if(threading)preparing=null
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
      offset=guide.offset
      route=route.slice(offset,offset+guide.count)
-     if(preparing)route=[['预留线',preparing.id]]
+     if(preparing)route=[[preparing===camStub?'FPC 排线':'预留线',preparing.id]]
      if(threading)route=[[threading.num,'支架中孔']]
      if(ankleFinish)route[2]=[guide.tab===0?14:24,guide.tab===0?13:23]
      if(joining)route[0]=[34,31]
@@ -1062,7 +1071,7 @@ const bolts=course.value==='bolts'
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'对准香蕉板的正负极触点，将 NP-F550 装入电池仓，无需另接电池线。',
    imu:'带着预插线安装 IMU，另一端留给 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'观察两颗髋部舵机上方的集线板。板形及位置为示意。',
-   tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将摄像头、M12 镜头座和镜头作为一个总成装入面板，下一步安装外盖。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
+   tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将带排线的摄像头总成装入面板，排线留在内侧，避免夹线。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
  const additions=[]
@@ -1184,6 +1193,9 @@ const bolts=course.value==='bolts'
  const passAnkle={...preAnkle,at:shinMotor+1,start:1,title:'线头穿过小腿支架中孔'}
  if(legLesson&&wired(id)>=3&&!wired(ankleKey))saveWired(ankleKey,2)
  const preIMU={id:'imuLead',at:imuIndex,tab:5,offset:0,count:1,title:'IMU 预插线 · 留给 HUB 背面',start:0}
+ const cameraIndex=steps3.indexOf(cameraBase)
+ const preCamera={id:'cameraLead',at:cameraIndex,tab:4,offset:2,count:1,title:'摄像头预插 FPC 排线',start:0}
+ if(id==='face'&&wired(id)>=3)saveWired('cameraLead',1)
  const tofStep=steps3.findIndex(row=>row.mesh==='tof')+1
  if(id==='face'&&wired(id)>=5)saveWired('tofLead',1)
  const preToF={id:'tofLead',at:tofStep,tab:4,offset:1,count:1,title:'ToF 模块预插线 · 留给 HAT J5',start:0}
@@ -1198,6 +1210,7 @@ const bolts=course.value==='bolts'
    if(id==='face'&&!wired('leadTo32'))return pre32
    if(id==='face'&&n>=1&&!wired('lead33'))return pre33
    const next=tasks.find(t=>t.at<=n&&wired(id)<t.start+t.count)
+   if(id==='face'&&cameraIndex>=0&&n>=cameraIndex&&!wired('cameraLead')&&(!next||next.at>=cameraIndex))return preCamera
    if(id==='face'&&tofStep&&n>=tofStep&&!tofReady()&&(!next||next.at>=tofStep))return preToF
    return next
  }
@@ -2100,9 +2113,15 @@ if(!course.value||motors){
  let cameraRibbon
  function showCameraRibbon(){
    if(id!=='face')return
-   const connected=!exploring&&n>=10&&wired(id)>=3
-   if(cameraRibbon){cameraRibbon.visible=connected;return}
-   if(!connected||!cameraBase)return
+   const connected=wired(id)>=3
+   if(cameraRibbon&&cameraRibbon.userData.seated!==connected){
+     cameraRibbon.removeFromParent()
+     cameraRibbon.children.forEach(m=>{m.geometry.dispose();m.material.dispose()})
+     cameraRibbon=null
+   }
+   const visible=!exploring&&n>=cameraIndex&&!!wired('cameraLead')
+   if(cameraRibbon){cameraRibbon.visible=visible;return}
+   if(!visible||!cameraBase)return
    const hat=steps3.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
    const frame=matrix(hat).premultiply(frames[hat.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
    const inv=frame.clone().invert()
@@ -2112,16 +2131,18 @@ if(!course.value||motors){
    const box=geo.boundingBox.clone().applyMatrix4(inv.clone().multiply(frames[cameraBase.body]).multiply(matrix(cameraBase)))
    const start=box.getCenter(new V()),end=csiPosition(V,frame).applyMatrix4(inv)
    // Leave the camera on the side facing the short edge of the board.
-   start.x=box.max.x-.0003
+   start.x=box.min.x+.0003
    start.z=box.max.z-.001
-   const path=new T.CatmullRomCurve3([start,
-     new V(start.x+.004,start.y,start.z),
-     new V(end.x+.002,end.y,start.z),
-     new V(end.x+.005,end.y,(start.z+end.z)/2),
-     new V(end.x+.003,end.y,end.z),end])
+   const path=new T.CatmullRomCurve3(connected?[start,
+     new V(start.x-.004,start.y,start.z),
+     new V(end.x-.002,end.y,start.z),
+     new V(end.x-.005,end.y,(start.z+end.z)/2),
+     new V(end.x-.003,end.y,end.z),end]:
+     [start,start.clone().add(new V(-.011,0,-.002)),start.clone().add(new V(-.021,0,0))])
    cameraRibbon=new T.Group()
    cameraRibbon.applyMatrix4(frame)
-   scene.add(cameraRibbon)
+   cameraRibbon.userData.seated=connected
+   groups[cameraIndex].children[0].add(cameraRibbon)
    function strip(left,right,color,from=0,to=1,lift=0){
      const vertices=[],indices=[]
      for(let i=0;i<=64;i++){
@@ -2313,9 +2334,9 @@ if(!course.value||motors){
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
    $('ol').innerHTML=labels.map((l,i)=>'<li class="'+(i<n?'done':i===n?'active':'')+'">'+(i<n?'✓ ':i+1+'　')+l+'</li>').join('')
    if(tasks.length){
-     const combined=total+count+2*Number(legLesson)+4*Number(id==='face')+Number(id==='body')
+     const combined=total+count+2*Number(legLesson)+5*Number(id==='face')+Number(id==='body')
      $('progress').max=combined
-     $('progress').value=n+wired(id)+(legLesson?wired(ankleKey):0)+Number(id==='body'&&imuReady())+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady()):0)
+     $('progress').value=n+wired(id)+(legLesson?wired(ankleKey):0)+Number(id==='body'&&imuReady())+(id==='face'?wired('lead34')+wired('leadTo32')+wired('lead33')+Number(tofReady())+wired('cameraLead'):0)
      $('#count').textContent=$('progress').value+' / '+combined
      const rows=[...$('ol').children]
      if(id==='face'){
@@ -2330,6 +2351,10 @@ if(!course.value||motors){
        second.className=wired('lead33')?'done':task===pre33?'active':''
        second.textContent=(wired('lead33')?'✓ ':'')+'预插 33 号舵机线 · 留给 HAT J14'
        rows[1].before(second)
+       const cameraRow=document.createElement('li')
+       cameraRow.className=wired('cameraLead')?'done':task===preCamera?'active':''
+       cameraRow.textContent=(wired('cameraLead')?'✓ ':'↳ ')+preCamera.title
+       rows[cameraIndex].before(cameraRow)
        const lead=document.createElement('li')
        lead.className=tofReady()?'done':task===preToF?'active':''
        lead.textContent=(tofReady()?'✓ ':'↳ ')+'ToF 预插线 · 留给 HAT J5'
@@ -2446,6 +2471,7 @@ if(!course.value||motors){
    if(legLesson&&n===shinMotor+1&&wired(ankleKey)===2)saveWired(ankleKey,1)
    else if(legLesson&&n===shinMotor&&wired(ankleKey))saveWired(ankleKey,0)
    else if(id==='body'&&n===imuIndex&&imuReady())saveWired('imuLead',0)
+   else if(id==='face'&&n===cameraIndex&&wired('cameraLead'))saveWired('cameraLead',0)
    else if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
    else if(id==='face'&&n===1&&wired('lead33'))saveWired('lead33',0)
    else if(n)n--
@@ -2453,7 +2479,7 @@ if(!course.value||motors){
    else if(id==='face')saveWired('lead34',0)
    saveWired(id,Math.min(wired(id),tasks.filter(t=>t.at<=n).reduce((v,t)=>v+t.count,0)))
    refresh();home()}
- $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(legLesson)saveWired(ankleKey,0);if(id==='body')saveWired('imuLead',0);if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0)}saveWired(id,0);refresh();home()}}
+ $('#reset').onclick=()=>{if(confirm('清空本课进度？')){n=0;if(legLesson)saveWired(ankleKey,0);if(id==='body')saveWired('imuLead',0);if(id==='face'){saveWired('lead34',0);saveWired('leadTo32',0);saveWired('lead33',0);saveWired('tofLead',0);saveWired('cameraLead',0)}saveWired(id,0);refresh();home()}}
  $('#demo').onclick=()=>{
    refresh();home();groups[n].position.setScalar(0);ghosts[n].visible=false
    syncModule();for(const target of moving(ghosts))target.visible=false
