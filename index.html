@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　56</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　57</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -193,7 +193,7 @@ function valid(tab,done,id){
 const course=document.querySelector('#course')
 course.value=new URLSearchParams(location.search).get('foot')||''
 course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
-function progressKey(id){if(id.startsWith("skate"))return "skate-kit-"+id;return (id==='leftLeg'||id==='rightLeg')?'md3d-v7-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v3-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
+function progressKey(id){if(id.startsWith("skate"))return "skate-kit-"+id;return (id==='leftLeg'||id==='rightLeg')?'md3d-v7-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v4-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
 function readProgress(id,total){
  const key=progressKey(id)
  try{
@@ -222,6 +222,9 @@ function readProgress(id,total){
      v=old
      if(prior===null&&(old===6||old===7))v--
      if(old===10||old===11)v--
+     v=Number(localStorage.getItem('md3d-v3-body')??v)
+     // Old prefix: bearing 1, servo 20, servo 10, bearing 2.
+     if(v===1||v===2)v--
    }
    if(saved===null&&!id){
      const old=Number(localStorage.getItem('md3d-v2-full')??localStorage.getItem('md3d-v1'))
@@ -1104,6 +1107,7 @@ const bolts=course.value==='bolts'
        if(g.mesh.startsWith('seeed_bearing'))return g.body.startsWith('upper_leg_')?3:g.body.startsWith('hip_l')?7:5
        return ({hip_l:8,bearing_roll:4,yaw2roll:6,leg:12})[g.mesh]
      }
+     if(course.value==='body'&&g.mesh==='xl330')return motor(g)===20?-3:-2
      if(course.value!=='face')return priority.indexOf(g.mesh)
      const index=headOrder.indexOf(g.mesh==='xl330'?'servo'+motor(g):g.mesh)
      return index<0?headOrder.length-1.5:index
@@ -1139,6 +1143,12 @@ const bolts=course.value==='bolts'
  const skatePrefix=side==='right'?'右':'左'
  const labels=skate?[skatePrefix+'滑轮连接件','前轮 TPU 轮胎','前轮外侧轴承','前轮内侧轴承','安装前轮总成','后轮 TPU 轮胎','后轮外侧轴承','后轮内侧轴承','安装后轮总成']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
  const tips=skate?['将弧形槽对准底板中央开窗，再对齐沉孔与底板螺孔。','以 TPU 轮胎为基件，将轮心对准前轴。','将第一颗轴承装在轮胎外侧，形成轮毂。','将第二颗轴承装在轮胎另一侧，两颗轴承夹住轮心。','两颗轴承已分别装在 TPU 轮胎两侧。现在把完整轮子直接卡入轮叉，不需要独立连杆。','以 TPU 轮胎为基件，将轮心对准后轴。','将第一颗轴承装在轮胎外侧。','将第二颗轴承装在轮胎另一侧，完成双侧轮毂。','将带双侧轮毂的后轮总成直接卡入轮叉。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
+ if(course.value==='body'){
+   tips[0]='先将 20 号髋偏航舵机对准躯干基座并固定。'
+   tips[1]='固定另一侧的 10 号髋偏航舵机，确认两颗舵机都已就位。'
+   tips[2]='两颗舵机固定后，将第一颗轴承对准青色圆形安装位。'
+   tips[3]='装好另一侧轴承，再安装电池支架。'
+ }
  if(course.value==='face'){
    tips[2]='将 32 号舵机、偏航横滚支架和两侧轴承整体装入。主动输出盘朝颈部，另一侧为从动盘。'
    for(let i=0;i<2;i++)tips[i]='头部舵机 '+(i+1)+'/3 · '+labels[i]+'。'+'三颗舵机装好后再扣支架。'
