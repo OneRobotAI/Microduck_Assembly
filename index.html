@@ -651,16 +651,17 @@ async function buildWires(){
  const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
  const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
  const j14=socket(new V(.0041-.029,-.0149+.0115,.0067+.004).applyMatrix4(hatFrame),new V(0,0,1).transformDirection(hatFrame))
- function addHousing(port,w,h,d){
+ function addHousing(port,w,h,d,owner){
    const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0xf8f4eb}))
    obj.position.copy(port.p).addScaledVector(port.normal,-d/2)
    obj.quaternion.setFromUnitVectors(new V(0,0,1),port.normal)
    scene.add(obj)
+   parts.push([obj,owner])
  }
- addHousing(imuHub,.008,.0046,.0066)
- hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066))
- addHousing(j14,.006,.004,.005)
- if(!hd)for(const pair of sockets.values())for(const port of pair)addHousing(port,.0042,.007,.003)
+ addHousing(imuHub,.008,.0046,.0066,'HUB')
+ hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066,'HUB'))
+ addHousing(j14,.006,.004,.005,'HAT')
+ if(!hd)for(const [id,pair] of sockets)for(const port of pair)addHousing(port,.0042,.007,.003,id)
  // Assign both sockets once per servo so consecutive leads never share a plug.
  const leads=chains.map((chain,index)=>{
    const edges=[]
