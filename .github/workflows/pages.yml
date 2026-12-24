@@ -23,6 +23,28 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Tessellate wire_hub_1V0A from fanhao375/microduck-replica
+        run: |
+          npm install --prefix "$RUNNER_TEMP/hub" --ignore-scripts occt-import-js@0.0.23
+          export NODE_PATH="$RUNNER_TEMP/hub/node_modules"
+          node <<'NODE'
+          const fs=require('fs')
+          async function build(){
+            const response=await fetch('https://raw.githubusercontent.com/fanhao375/microduck-replica/48d4c2904daaf864bab2c57306fb47818f19b6c1/hardware/新版/wire_hub_1V0A/wire_hub_1V0A-PCB.step')
+            if(!response.ok)throw Error(response.status)
+            const bytes=Buffer.from(await response.arrayBuffer())
+            const occt=await require('occt-import-js')()
+            const result=occt.ReadStepFile(bytes,null)
+            if(!result.success)throw Error('HUB STEP import failed')
+            for(const m of result.meshes){
+              const lo=[Infinity,Infinity,Infinity],hi=lo.map(x=>-x)
+              m.attributes.position.array.forEach((v,i)=>{let k=i%3;lo[k]=Math.min(lo[k],v);hi[k]=Math.max(hi[k],v)})
+              console.log(m.name,lo.map(x=>x.toFixed(2)),hi.map(x=>x.toFixed(2)),m.color)
+            }
+            fs.writeFileSync('hub.json',JSON.stringify(result.meshes,(k,v)=>typeof v==='number'?Math.round(v*1e5)/1e5:v))
+          }
+          build().catch(e=>{console.error(e);process.exitCode=1})
+          NODE
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload site
