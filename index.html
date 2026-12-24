@@ -547,6 +547,12 @@ function imuPassage(T,frames,data,geometry,matrix,start){
 }
 // fanhao375/microduck-replica hardware/新版/wire_hub_1V0A, converted during publication.
 let hubData
+// Positions in mm relative to the PCB centre. The port origin is at the mouth.
+const hubLayout={right:[5,-5.6,-1],left:[5,5.6,-1],head:[-3.55,-5.6,1],imu:[-4.6,0,-1]}
+function hubOffset(V,key){
+ const [x,y,side]=hubLayout[key]
+ return new V(x,y,side>0?7.6:-6.6).multiplyScalar(.001)
+}
 async function hubModel(T){
  try{
    hubData??=fetch('./hub.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()})
@@ -574,10 +580,35 @@ async function hubModel(T){
    }
    const pcb=root.children.find(o=>o.name.startsWith('Board'))
    const center=pcb.geometry.boundingBox.getCenter(new T.Vector3())
-   for(const child of root.children)child.position.sub(center)
-   root.scale.setScalar(.001)
+   // Reuse the upright three-pin STEP housing and pins on both faces.
+   const socketParts=root.children.filter(child=>{
+     const p=child.geometry.boundingBox.getCenter(new T.Vector3())
+     return p.x>=3.5&&p.x<=7.3&&p.y>13.6&&p.y<21.7
+   })
+   if(socketParts.length<4)throw Error('Missing HUB connector')
+   root.clear()
+   pcb.position.sub(center)
+   root.add(pcb)
    root.rotation.z=Math.PI/2
-   return root
+   root.scale.setScalar(.001)
+   const assembly=new T.Group()
+   assembly.add(root)
+   for(const [key,[x,y,side]] of Object.entries(hubLayout)){
+     const plug=new T.Group()
+     for(const part of socketParts){
+       const piece=part.clone()
+       piece.position.set(-5.4,-17.65,-1.6)
+       plug.add(piece)
+     }
+     plug.rotation.order='ZYX'
+     plug.rotation.z=Math.PI/2
+     if(side<0)plug.rotation.x=Math.PI
+     plug.scale.set(.001,.001,.001*(side<0?5.8/6.8:1))
+     plug.position.set(x*.001,y*.001,side*.0008)
+     plug.name=key
+     assembly.add(plug)
+   }
+   return assembly
  }catch(error){console.warn('HUB',error);hubData=null;return null}
 }
 function mountIMU(T,frames,root,imu){
@@ -746,15 +777,15 @@ async function buildWires(){
  const imuPoint=mountIMU(T,frames,imuRoot,imuModel)
  register(imuRoot,'IMU')
  const imuPort=socket(imuPoint,new V(1,0,0))
- const imuHub=socket(hub.clone().add(new V(-.0011,-.0045,-.0074)),new V(0,0,-1))
+ const imuHub=socket(hub.clone().add(hubOffset(V,'imu')),new V(0,0,-1))
  const imuPath=imuPassage(T,frames,data,geometry,matrix,imuPoint)
  const imuStub={id:'IMU',port:imuPort,loose:socket(imuPath.at(-1),new V(0,0,-1))}
  board('香蕉板',new V(-.0304,0,.035).applyMatrix4(frames.trunk_base),.007,.002)
  const tofModel=new T.Group()
  fitToF(tofModel,T,frames)
  register(tofModel,'ToF')
- const hubSockets=[[9.4,-4.2,-1],[9.4,4,-1],[-1.5,3,1]].map(([x,y,z])=>
-   socket(hub.clone().add(new V(x,y,7.4*z).multiplyScalar(.001)),new V(0,0,z)))
+ const hubSockets=['right','left','head'].map(key=>
+   socket(hub.clone().add(hubOffset(V,key)),new V(0,0,hubLayout[key][2])))
  const hatGeom=data.geoms.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
  const hatFrame=matrix(hatGeom).premultiply(frames[hatGeom.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
  // CSI at the short edge of the Radxa, in the reference board stack frame.
@@ -1152,7 +1183,7 @@ const bolts=course.value==='bolts'
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'对准香蕉板的正负极触点，将 NP-F550 装入电池仓，无需另接电池线。',
-   imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'将集线板装在两颗髋部舵机上方。接线位置为教学示意，请以实物丝印为准。',
+   imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'单端子朝上接头颈，三个端子朝下，分别接右腿、IMU 和左腿。孔位以实物为准。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将带排线的摄像头总成装入面板，排线留在内侧，避免夹线。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
@@ -1691,7 +1722,7 @@ if(!course.value||motors){
        if(detailedHub)root.add(detailedHub)
        else{
        block(root,28.42,22.51,1.6,0,0,0,0x237a65)
-       for(const [x,y,s] of [[9.4,-4.2,-1],[-1.1,-4.5,-1],[9.4,4,-1],[-1.5,3,1]])block(root,8,4.6,6,x,y,3.8*s,0xf3efe6)
+       for(const [x,y,s] of Object.values(hubLayout))block(root,8,3.6,s>0?6.8:5.8,x,y,s>0?4.2:-3.7,0xf3efe6)
        }
        const pair=new T.Box3()
        records.forEach((r,i)=>{if(r.mesh==='xl330')pair.expandByObject(groups[i])})
@@ -2349,7 +2380,7 @@ if(!course.value||motors){
      const points=imuPassage(T,frames,data,geometry,matrix,start.add(root.position)).map(p=>p.sub(root.position))
      if(connected){
        const hub=groups[steps3.findIndex(row=>row.mesh==='hub')].children[0]
-       const end=hub.position.clone().sub(root.position).add(new V(-.0011,-.0045,-.0074))
+       const end=hub.position.clone().sub(root.position).add(hubOffset(V,'imu'))
        const approach=end.clone().add(new V(0,0,-.003))
        const rise=points.at(-1)
        rise.z=Math.max(points[3].z+.002,approach.z-.003)
