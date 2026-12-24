@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　57</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　61</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -548,7 +548,7 @@ function imuPassage(T,frames,data,geometry,matrix,start){
 // fanhao375/microduck-replica hardware/新版/wire_hub_1V0A, converted during publication.
 let hubData
 // Positions in mm relative to the PCB centre. The port origin is at the mouth.
-const hubLayout={right:[5,-5.6,-1],left:[5,5.6,-1],head:[-3.55,-5.6,1],imu:[-4.6,0,-1]}
+const hubLayout={right:[5,-5.6,-1],left:[5,5.6,-1],head:[0,0,1],imu:[-4.6,0,-1]}
 function hubOffset(V,key){
  const [x,y,side]=hubLayout[key]
  return new V(x,y,side>0?7.6:-6.6).multiplyScalar(.001)
@@ -601,7 +601,7 @@ async function hubModel(T){
        plug.add(piece)
      }
      plug.rotation.order='ZYX'
-     plug.rotation.z=Math.PI/2
+     plug.rotation.z=key==='head'?0:Math.PI/2
      if(side<0)plug.rotation.x=Math.PI
      plug.scale.set(.001,.001,.001*(side<0?5.8/6.8:1))
      plug.position.set(x*.001,y*.001,side*.0008)
@@ -804,7 +804,7 @@ async function buildWires(){
    parts.push([obj,owner])
  }
  if(!detailedHub)addHousing(imuHub,.008,.0046,.0066,'HUB')
- if(!detailedHub)hubSockets.forEach(port=>addHousing(port,.008,.0046,.0066,'HUB'))
+ if(!detailedHub)hubSockets.forEach(port=>addHousing(port,port.normal.z>0 ? .0046:.008,port.normal.z>0 ? .008:.0046,.0066,'HUB'))
  if(!detailed)addHousing(j14,.006,.004,.005,'HAT')
  if(!hd)for(const [id,pair] of sockets)for(const port of pair)addHousing(port,.0042,.007,.003,id)
  // Assign both sockets once per servo so consecutive leads never share a plug.
@@ -1722,7 +1722,7 @@ if(!course.value||motors){
        if(detailedHub)root.add(detailedHub)
        else{
        block(root,28.42,22.51,1.6,0,0,0,0x237a65)
-       for(const [x,y,s] of Object.values(hubLayout))block(root,8,3.6,s>0?6.8:5.8,x,y,s>0?4.2:-3.7,0xf3efe6)
+       for(const [x,y,s] of Object.values(hubLayout))block(root,s>0?3.6:8,s>0?8:3.6,s>0?6.8:5.8,x,y,s>0?4.2:-3.7,0xf3efe6)
        }
        const pair=new T.Box3()
        records.forEach((r,i)=>{if(r.mesh==='xl330')pair.expandByObject(groups[i])})
