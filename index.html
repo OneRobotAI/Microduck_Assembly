@@ -67,40 +67,14 @@ main.studio section{min-width:0}
 @media(max-width:720px){#wiring:not([hidden]){grid-template-columns:1fr;gap:4px}#wireSteps{display:none}#wireHint{min-height:0;margin:6px 0}#lab.wide{padding:10px}#tabs button{padding:7px}}
 #lab.guided #tabs,#lab.guided #sortMode,#lab.guided #again{display:none}
 #wireLeg{background:#ffbf25;font-weight:bold}
+#lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
 <header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　47</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
-<nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button><button>头部外设</button><button>机身与供电</button><button>完整接线图</button></nav><div id="diagram" hidden style="overflow:auto;margin-top:14px">
-<svg viewBox="0 0 1000 566" style="width:100%;height:auto;touch-action:auto;min-width:840px;display:block;background:#f5f8fb;border-radius:14px" role="img" aria-label="Microduck 整机接线图，按机器人自身区分左右">
-<style>#diagram text{font:600 15px system-ui;fill:#193449;text-anchor:middle;dominant-baseline:middle}#diagram .board{fill:#193449}#diagram .board+text{fill:white}#diagram path{fill:none;stroke-width:4;stroke-linejoin:round}</style>
-<g stroke="#008778"><path d="M144 86H675M675 86V45H830M675 86V127H830M150 337H350"/></g>
-<g stroke="#d78000"><path d="M105 304V209H586V148M105 377V507H878M105 433H878"/></g>
-<path stroke="#d24438" d="M150 308H680"/><path stroke="#283c50" d="M150 318H680"/>
-<g fill="white" stroke="#bacbd7">
-<rect x="20" y="62" width="124" height="48" rx="9"/>
-<rect x="830" y="24" width="150" height="42" rx="9"/><rect x="830" y="106" width="150" height="42" rx="9"/>
-<rect x="350" y="316" width="120" height="42" rx="9"/>
-<rect x="569" y="284" width="125" height="59" rx="9"/>
-<rect x="796" y="284" width="184" height="59" rx="9"/>
-</g>
-<text x="82" y="86">摄像头</text><text x="905" y="45">ToF · 4 线</text><text x="905" y="127">扬声器 · 2 线</text>
-<rect class="board" x="223" y="52" width="214" height="68" rx="10"/><text x="330" y="86">CSI　 Radxa ZERO 3W</text>
-<text x="487" y="66">40P 对插</text>
-<rect class="board" x="537" y="23" width="183" height="125" rx="12"/><text x="629" y="85">HAT 扩展板</text>
-<text x="775" y="28">J5</text><text x="775" y="109">J1</text><text x="646" y="162">J14 · 3P</text>
-<rect class="board" x="20" y="276" width="170" height="101" rx="12"/><text x="105" y="326">HUB 集线板</text>
-<text x="176" y="253">正面 · 头颈</text><text x="165" y="390">背面 · 双腿</text>
-<text x="410" y="337">IMU</text><text x="264" y="356">背面 · IMU</text>
-<text x="370" y="288">J3 电源焊盘　红 ＋　黑 −</text>
-<text x="631" y="314">香蕉板</text><text x="888" y="314">NP-F550 电池</text>
-<path stroke="#b78429" d="M694 314H796"/><text x="745" y="302">＋ / −</text><text x="745" y="332">触点</text>
-<text x="754" y="204">舵机总线　GND / +BATT / DATA</text>
-<text x="754" y="232">橙色为总线　绿色为外设连接</text>
-<g id="chainNodes"></g>
-</svg>
-<p style="margin:8px 0">按机器人自身区分左右。沿橙线从 HUB 依次串接，头颈链末端 33 接 HAT J14。电池最后装入，通过触点供电。图中表示连接关系，接口位置和针脚方向以实物丝印为准。</p>
+<nav id="tabs"><button>右腿接线</button><button>左腿接线</button><button>头部接线</button><button>螺丝预紧</button><button>头部外设</button><button>机身与供电</button><button>完整接线图</button></nav><div id="diagram" hidden>
+<iframe title="fanhao375 · Microduck 3D 整机接线图" loading="lazy" style="display:block;width:100%;height:68dvh;min-height:390px;border:0;border-radius:12px"></iframe>
 </div><div id="wiring" hidden>
 <div id="wireView"><canvas id="wireModel"></canvas><canvas id="wireOverlay"></canvas></div>
 <div id="wirePanel">
@@ -127,10 +101,6 @@ function valid(tab,done,id){
 }
 {
  const el=id=>document.getElementById(id)
- el('chainNodes').innerHTML=chains.map((chain,i)=>chain.map((id,k)=>{
-   const x=i===2?164+96*k:234+161*k,y=[433,507,209][i]
-   return '<g transform="translate('+x+' '+y+')"><rect x="-42" y="-26" width="84" height="52" rx="10" fill="#fff3d3" stroke="#d78000"/><text y="-9">'+id+'</text><text y="11">'+joint(id)+'</text></g>'
- }).join('')).join('')+'<text x="162" y="419">右腿</text><text x="162" y="493">左腿</text>'
  let tab=0,done=[]
  function lesson(i,sort=false){
    tab=i;done=[]
@@ -146,7 +116,11 @@ function valid(tab,done,id){
    el('sortMode').textContent=wire?'编号排序':'拖动接线'
    el('sortMode').onclick=()=>lesson(i,!sort)
    el('again').onclick=()=>wire?lab.dispatchEvent(new Event('wirereset')):lesson(i,sort)
-   if(overview)return
+   if(overview){
+     const frame=el('diagram').querySelector('iframe')
+     if(!frame.hasAttribute('src'))frame.src='https://fanhao375.github.io/microduck-replica/wiring3d/'
+     return
+   }
    if(wire){
      lab.dispatchEvent(new Event('wirechange'))
      return
@@ -188,7 +162,7 @@ function valid(tab,done,id){
  Array.from(el('tabs').children).forEach((b,i)=>b.onclick=()=>lesson(i))
  el('openLab').onclick=()=>{const lab=el('lab');if(!lab.classList.contains('guided'))lesson(6);lab.showModal();lab.dispatchEvent(new Event('wirechange'))}
  el('closeLab').onclick=()=>el('lab').close()
- lesson(6)
+ lesson(0)
 }
 </script><main><div id="rail" hidden>
 <small>PARTS　/　零件库</small>
