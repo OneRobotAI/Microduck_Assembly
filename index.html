@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　62</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　63</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -1190,7 +1190,7 @@ const bolts=course.value==='bolts'
    noenoeil:'对准镜头外圈，单独装上圆形外盖。',
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
-   power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'对准香蕉板的正负极触点，将 NP-F550 装入电池仓，无需另接电池线。',
+   power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'先不要上电。此处仅练习 NP-F550 电池的安装方向，注意对准香蕉板的正负极触点。',
    imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'单端子朝上接头颈，三个端子朝下，分别接右腿、IMU 和左腿。孔位以实物为准。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将带排线的摄像头总成装入面板，排线留在内侧，避免夹线。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
@@ -1260,7 +1260,7 @@ const bolts=course.value==='bolts'
  }
  const skatePrefix=side==='right'?'右':'左'
  const labels=skate?[skatePrefix+'滑轮连接件','前轮 TPU 轮胎','前轮外侧轴承','前轮内侧轴承','安装前轮总成','后轮 TPU 轮胎','后轮外侧轴承','后轮内侧轴承','安装后轮总成']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
- const tips=skate?['将弧形槽对准底板中央开窗，再对齐沉孔与底板螺孔。','以 TPU 轮胎为基件，将轮心对准前轴。','将第一颗轴承装在轮胎外侧，形成轮毂。','将第二颗轴承装在轮胎另一侧，两颗轴承夹住轮心。','两颗轴承已分别装在 TPU 轮胎两侧。现在把完整轮子直接卡入轮叉，不需要独立连杆。','以 TPU 轮胎为基件，将轮心对准后轴。','将第一颗轴承装在轮胎外侧。','将第二颗轴承装在轮胎另一侧，完成双侧轮毂。','将带双侧轮毂的后轮总成直接卡入轮叉。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
+ const tips=skate?['将弧形槽对准底板中央开窗，再对齐沉孔与底板螺孔。','以 TPU 轮胎为基件，将轮心对准前轴。','将第一颗轴承装在轮胎外侧，形成轮毂。','将第二颗轴承装在轮胎另一侧，两颗轴承夹住轮心。','两颗轴承已分别装在 TPU 轮胎两侧。现在把完整轮子直接卡入轮叉，不需要独立连杆。','以 TPU 轮胎为基件，将轮心对准后轴。','将第一颗轴承装在轮胎外侧。','将第二颗轴承装在轮胎另一侧，完成双侧轮毂。','将带双侧轮毂的后轮总成直接卡入轮叉。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','先不要上电。对准正负极触点，完成整机拼装并检查所有接线后再上电。']
  if(course.value==='body'){
    for(const [i,row] of steps3.entries())if(/^(left|right)_shell$/.test(row.mesh))tips[i]='确认两侧髋舵机都已连接 HUB，给 11、21 号的预留线从下方引出，合壳时避开线束。'
    tips[0]='先将 20 号髋偏航舵机对准躯干基座并固定。'
@@ -2495,11 +2495,18 @@ if(!course.value||motors){
    if(legLesson&&n===total){
      $('#hint').textContent='三角挡板与腿部接线已完成。'
    }
+   if(id==='body'&&n===total){
+     $('#title').textContent='机身拼装完成'
+     $('#hint').textContent='请继续保持断电。等整机拼装完成，并确认所有接线无误后，再上电。'
+   }
    if(!course.value&&n===total){
      $('#hint').textContent='电池正负极触点已与香蕉板接合。模拟上电仅用于教学演示。'
      status.textContent=powered?'● 已模拟上电':'○ 当前断电，可选择模拟上电。'
    }
    if(n>0&&n<total&&!groups[n-1].visible)status.textContent='✓ 已安装 '+names[n-1]+'。继续预装下一组零件。'
+   if(id==='body'&&(n===total||steps3[n]?.mesh==='np_f970')){
+     status.textContent='⚠ 暂勿上电。整机拼装完成并检查接线后再上电。'
+   }
    $('#count').textContent=n+' / '+total
    $('progress').value=n
    $('#undo').disabled=!n&&!(id==='face'&&wired('lead34'));$('#demo').disabled=n===total
