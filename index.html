@@ -74,7 +74,7 @@ main.studio section{min-width:0}
 #powerAlert.compact strong{font-size:18px}
 #powerAlert.compact span{display:none}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　65</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　66</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -970,7 +970,15 @@ async function buildWires(){
  }
  function ends(k){
    if(threading)return [terminal(threading.port),terminal(socket(threading.center,threading.normal))]
-   if(ankleFinish&&k===2)return [terminal(socket(finishSlot.exit,finishSlot.normal)),terminal(leads[tab][4][0])]
+   if(ankleFinish&&k===2){
+     const [knee,ankle]=leads[tab][4]
+     const exit=screen(finishSlot.exit)
+     if(k>=n)return [exit,terminal(knee)]
+     // The hole is a waypoint, never an extra socket or a loose wire end.
+     const src=terminal(ankle)
+     src.via=[src.tail,screen(finishSlot.entry),exit]
+     return [src,terminal(knee)]
+   }
    if(preparing)return [preparing.loose,preparing.port].map(terminal)
    if(route[k][1]==='HAT J1')return [screen(point('扬声器')),terminal(j1)]
    if(route[k][1]==='主控 CSI'){
@@ -997,7 +1005,8 @@ async function buildWires(){
      ctx.lineTo(a.tail.x,a.tail.y)
      ctx.quadraticCurveTo((a.tail.x+t.x)/2+8,(a.tail.y+t.y)/2+15,t.x,t.y)
      ctx.lineTo(b.x,b.y)
-   }else ctx.bezierCurveTo(a.x+20,a.y+25,b.x-20,b.y+25,b.x,b.y)
+   }else if(ankleFinish&&n===2)ctx.lineTo(b.x,b.y)
+   else ctx.bezierCurveTo(a.x+20,a.y+25,b.x-20,b.y+25,b.x,b.y)
    ctx.lineCap='round'
    for(const [size,tint] of [[6,'#243748'],[3,color]]){
      ctx.strokeStyle=tint;ctx.lineWidth=size;ctx.stroke()
@@ -1007,8 +1016,10 @@ async function buildWires(){
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
    renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
-   if(ankleFinish&&n>=2){
-     cable(terminal(leads[tab][4][1]),terminal(socket(finishSlot.exit,finishSlot.normal)),'#ffae32')
+   if(ankleFinish&&n===2){
+     const src=terminal(leads[tab][4][1])
+     src.via=[src.tail,screen(finishSlot.entry)]
+     cable(src,screen(finishSlot.exit),'#ffae32')
    }
    if((guide?.id==='face'||guide?.id==='leadTo32')&&tab===2){
      for(const [key,r] of Object.entries(reserves)){
