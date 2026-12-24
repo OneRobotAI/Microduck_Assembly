@@ -74,7 +74,7 @@ main.studio section{min-width:0}
 #powerAlert.compact strong{font-size:18px}
 #powerAlert.compact span{display:none}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　64</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　65</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -198,7 +198,7 @@ function valid(tab,done,id){
 const course=document.querySelector('#course')
 course.value=new URLSearchParams(location.search).get('foot')||''
 course.onchange=()=>location.href=location.pathname+(course.value?'?foot='+course.value:'')
-function progressKey(id){if(id.startsWith("skate"))return "skate-kit-"+id;return (id==='leftLeg'||id==='rightLeg')?'md3d-v7-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v4-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
+function progressKey(id){if(id.startsWith("skate"))return "skate-kit-"+id;return (id==='leftLeg'||id==='rightLeg')?'md3d-v7-'+id:!id?'md3d-v3-full':id==='body'?'md3d-v5-body':id==='face'?'md3d-v4-face':(id==='collar'?'md3d-v3-':'md3d-v1')+id}
 function readProgress(id,total){
  const key=progressKey(id)
  try{
@@ -230,6 +230,7 @@ function readProgress(id,total){
      v=Number(localStorage.getItem('md3d-v3-body')??v)
      // Old prefix: bearing 1, servo 20, servo 10, bearing 2.
      if(v===1||v===2)v--
+     v=Math.min(9,Number(localStorage.getItem('md3d-v4-body')??v))
    }
    if(saved===null&&!id){
      const old=Number(localStorage.getItem('md3d-v2-full')??localStorage.getItem('md3d-v1'))
@@ -245,7 +246,7 @@ function readProgress(id,total){
  }catch{}
  return 0
 }
-const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,skateRight:9,skateLeft:9,motors:15,bolts:4}
+const lessonSizes={'':10,face:16,body:14,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,skateRight:9,skateLeft:9,motors:15,bolts:4}
 const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
 // Mechanical milestone, wiring lesson, first connection, count, caption.
 const assemblyWires={
@@ -1183,7 +1184,7 @@ const bolts=course.value==='bolts'
  const kit=kits[course.value]
  const legLesson=course.value==='rightLeg'||course.value==='leftLeg'
  const accessoryNames={
-   banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F550 电池',hub:'HUB 集线板',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
+   banana_pcb_locker:'香蕉板锁扣',power_support:'电池支架',np_f970:'NP-F550 电池',hub:'HUB 集线板',hub10:'HUB 固定螺丝 · 10 号',hub20:'HUB 固定螺丝 · 20 号',banana:'香蕉板',imu:'IMU 惯性测量板',tof:'ToF 测距模块',
    elec_rpi_robot_hat_pcb:'HAT 扩展板',pcb__raspberry_pi_zero_2_w:'主控板',camera_unit:'摄像头总成',noenoeil:'摄像头外盖',m12_lens_holder:'M12 镜头座',lens:'镜头',speaker:'扬声器',
    face_part:'面板',jaw_soft:'下颌软垫',jaw:'下颌',soft_mouth_top:'上喙软垫',motor_support:'舵机支架',top_head_shell:'头部上盖',bottom_head_shell:'头部底壳',
    neck:'颈架',neck_pitch:'颈部俯仰支架',yaw_roll_motion:'偏航横滚连杆',yaw2roll:'髋部转接件',bearing_roll:'髋部舵机固定板',hip_l:'髋部支架',upper_leg_left:'左大腿三角挡板',upper_leg_right:'右大腿三角挡板',leg:'小腿',upper_leg_rigidity_plate:'CNC 大腿加强板',trunk_base:'躯干基座',left_shell:'左侧外壳',right_shell:'右侧外壳',
@@ -1196,7 +1197,7 @@ const bolts=course.value==='bolts'
    top_head_shell:'检查摄像头、ToF、主控及 HAT 的位置，最后合上头盖。',
    banana_pcb_locker:'核对香蕉板的正负极，再将锁扣对准板上方的固定位置。',
    power_support:'观察电池仓背板与躯干的相对位置。',np_f970:'先不要上电。此处仅练习 NP-F550 电池的安装方向，注意对准香蕉板的正负极触点。',
-   imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub:'单端子朝上接头颈，三个端子朝下，分别接右腿、IMU 和左腿。孔位以实物为准。',
+   imu:'带线安装 IMU，将预留线穿过底板中孔，沿两颗舵机之间的间隙引向 HUB 背面。',banana:'红色「+」为正极，深色「−」为负极。先对齐铜柱，再安装锁扣。实物请核对板上丝印和电池标记。',hub10:'将第一颗螺丝穿过 HUB 板前排右侧孔，固定到 10 号舵机。',hub20:'将第二颗螺丝穿过另一侧孔，固定到 20 号舵机。确认线束未被压住，再合壳。',hub:'单端子朝上接头颈，三个端子朝下，分别接右腿、IMU 和左腿。孔位以实物为准。',
    tof:'将黑色长圆窗口与镜头旁的开孔对齐，电路板留在面板内侧。',m12_lens_holder:'将带排线的摄像头总成装入面板，排线留在内侧，避免夹线。',speaker:'将扬声器放在 33 号舵机上方，振膜朝上盖。对应 HAT 的 J1 接口，外观为教学示意。',
    elec_rpi_robot_hat_pcb:'观察扩展板和主控叠放的方向。',pcb__raspberry_pi_zero_2_w:'对照头内的主控位置，观察排针朝向。',upper_leg_rigidity_plate:'对齐大腿侧面的加强板轮廓。'
  }
@@ -1210,7 +1211,7 @@ const bolts=course.value==='bolts'
  const footBase=legLesson?data.geoms.find(g=>g.mesh===footBody):null
  const records=kit?data.geoms.filter(g=>headYaw(g)?course.value==='face'&&g===yawServo:kit[1].includes(g.body)&&(!cameraPart(g)||g===cameraBase)):[]
  if(kit){
-   for(const key of course.value==='body'?['imu','banana','hub']:course.value==='face'?['tof']:[]){
+   for(const key of course.value==='body'?['imu','banana','hub','hub10','hub20']:course.value==='face'?['tof']:[]){
      const row={mesh:key,body:kit[1][0]}
      records.push(row);additions.push(row)
    }
@@ -1220,7 +1221,7 @@ const bolts=course.value==='bolts'
      'face_part','m12_lens_holder','noenoeil','tof',
      'pcb__raspberry_pi_zero_2_w','elec_rpi_robot_hat_pcb','speaker',
      'jaw','jaw_soft','soft_mouth_top','top_head_shell']
-   const priority=['power_support','imu','banana','banana_pcb_locker','hub','left_shell','right_shell','np_f970']
+   const priority=['power_support','imu','banana','banana_pcb_locker','hub','hub10','hub20','left_shell','right_shell','np_f970']
    records.splice(records.indexOf(base),1)
    function rank(g){
      if(legLesson){
@@ -1742,6 +1743,36 @@ if(!course.value||motors){
        const pair=new T.Box3()
        records.forEach((r,i)=>{if(r.mesh==='xl330')pair.expandByObject(groups[i])})
        pair.getCenter(root.position);root.position.z=pair.max.z+.0072
+     }else if(row.mesh==='hub10'||row.mesh==='hub20'){
+       const side=row.mesh==='hub10'?-1:1
+       const board=groups[hubStep-1].children[0]
+       root.position.copy(board.position).add(new V(.011,side*.0085,.0008))
+       // Find the front bore on this half of the PCB by projecting through the board only.
+       const pcb=detailedHub?.getObjectByProperty('isMesh',true)
+       if(pcb){
+         board.updateMatrixWorld(true)
+         const ray=new T.Raycaster(new V(),new V(0,0,-1))
+         const open=(x,y)=>{
+           ray.ray.origin.copy(board.position).add(new V(x*.001,y*.001,.004))
+           return !ray.intersectObject(pcb,false).length
+         }
+         let sx=0,sy=0,count=0
+         for(let i=32;i<=53;i++)for(let j=22;j<=41;j++){
+           const x=i/4,y=side*j/4
+           if(open(x,y)&&!open(x-3,y)&&!open(x,y-side*3)){
+             sx+=x;sy+=y;count++
+           }
+         }
+         if(count){root.position.x=board.position.x+sx/count/1000;root.position.y=board.position.y+sy/count/1000}
+       }
+       const metal=new T.MeshStandardMaterial({color:0x697989,metalness:.46,roughness:.35})
+       const head=new T.Mesh(new T.CylinderGeometry(.0019,.0021,.0016,36),metal)
+       head.rotation.x=Math.PI/2;head.position.z=.0008
+       const recess=new T.Mesh(new T.CylinderGeometry(.00095,.00095,.0001,6),new T.MeshStandardMaterial({color:0x172534}))
+       recess.rotation.x=Math.PI/2;recess.position.z=.0016
+       const shaft=new T.Mesh(new T.CylinderGeometry(.00095,.00095,.011,24),metal.clone())
+       shaft.rotation.x=Math.PI/2;shaft.position.z=-.0055
+       root.add(head,recess,shaft)
      }else{
        mountIMU(T,frames,root,imu)
      }
@@ -2137,6 +2168,12 @@ if(!course.value||motors){
      orbit.update();draw();return
    }
    orbit.target.copy(center)
+   if(id==='body'&&!exploring&&!pending()&&[hubStep,hubStep+1].includes(n)){
+     const target=groups[hubStep-1].children[0].position
+     orbit.target.copy(target)
+     camera.position.copy(target).addScaledVector(new V(1,0,1.65).normalize(),.092/Math.min(1,camera.aspect))
+     orbit.update();draw();return
+   }
    camera.position.copy(center).addScaledVector((skate?(n===0?new V(-1,.25,1.1):new V(.42,side==='right'?-1:1,.23)):legLesson&&!exploring&&n<2?legView():bolts?new V(0,-.55,1):new V(1,-.38,.23)).normalize(),height*(exploring?2:1)*Math.max(skate?2.75:2.3,(kit?4:side?3.6:2.65)/camera.aspect))
    orbit.update();draw()
  }
@@ -2490,7 +2527,9 @@ if(!course.value||motors){
      g.visible=isolated()?i===range[1]||(i>=range[0]&&i<=n):i<=n||i===total
      g.position.set(0,0,0)
      if(i===n&&i<total){
-       if(skate){
+       if(id==='body'&&(i===hubStep||i===hubStep+1)){
+         g.position.set(0,i===hubStep?-.014:.014,.013)
+       }else if(skate){
          const mid=new T.Box3().setFromObject(ghosts[i]).getCenter(new V())
          g.position.subVectors(center,mid).addScaledVector(new V(n===0 ? .25:side==='right'?1:-1,n===0?1:.42,0).normalize(),height*.77)
        }else if(bolts)g.position.set(-g.children[0].position.x,-g.children[0].position.y,.004)
