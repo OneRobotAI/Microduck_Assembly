@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　61</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　62</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -248,7 +248,7 @@ const assemblyWires={
  leftLeg:[[12,1,2,3,'左腿舵机串']],
  collar:[[5,2,1,1,'颈部 30 → 31']],
  face:[[3,2,3,2,'头部 34 → 32 → 33'],[10,4,2,1,'摄像头排线'],[11,4,0,2,'主控对插与 ToF 预留线接 J5'],[11,2,5,1,'33 号预留线接 HAT J14'],[12,4,3,1,'扬声器']],
- body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'右髋 10'],[9,1,0,1,'左髋 20']],
+ body:[[9,5,0,2,'IMU 预留线与香蕉板'],[9,0,0,1,'HUB 下方 → 右髋 10'],[9,1,0,1,'HUB 下方 → 左髋 20'],[9,0,1,1,'10 号预插线 · 留给 11 号'],[9,1,1,1,'20 号预插线 · 留给 21 号']],
  '':[[1,0,0,3,'右髋与大腿'],[3,0,3,2,'右膝与踝'],[4,1,0,3,'左髋与大腿'],[6,1,3,2,'左膝与踝'],[7,2,0,2,'颈部'],[8,2,2,4,'头部舵机串'],[8,4,0,4,'头部外设'],[8,5,0,2,'机身内部']]
 }
 const wireMemory=new Map()
@@ -548,6 +548,9 @@ function imuPassage(T,frames,data,geometry,matrix,start){
 // fanhao375/microduck-replica hardware/新版/wire_hub_1V0A, converted during publication.
 let hubData
 // Positions in mm relative to the PCB centre. The port origin is at the mouth.
+function hipTip(V,port,num){
+ return port.p.clone().addScaledVector(port.normal,.008).add(new V(0,num===10?-.005:.005,-.021))
+}
 const hubLayout={right:[5,-5.6,-1],left:[5,5.6,-1],head:[0,0,1],imu:[-4.6,0,-1]}
 function hubOffset(V,key){
  const [x,y,side]=hubLayout[key]
@@ -815,7 +818,7 @@ async function buildWires(){
      const [a,b]=sockets.get(id)
      const next=origins.get(chain[k+1])||(index===2?j14.p:null)
      const cost=(input,output)=>source.p.distanceTo(input.p)+(next?output.p.distanceTo(next):0)
-     const swap=(cost(a,b)>cost(b,a))!==(id===10||id===20)
+     const swap=id===10||id===20?source.p.distanceTo(a.p)>source.p.distanceTo(b.p):cost(a,b)>cost(b,a)
      edges.push([source,swap?b:a])
      source=swap?a:b
    }
@@ -919,7 +922,8 @@ async function buildWires(){
      }
    }
    if(ankleFinish&&n===2)hint.textContent='将穿过支架的预留线接到 '+route[n][1]+' 号膝舵机。'
-   if(!guide?.ankle&&preparing&&preparing!==camStub&&preparing!==tofStub&&preparing!==imuStub){
+   if(preparing?.hip)hint.textContent=n?'线头留在外壳外，装腿时接到 '+(preparing.id+1)+' 号。':'将预留线插入 '+preparing.id+' 号的空闲端口，另一端留给 '+(preparing.id+1)+' 号。'
+   if(!guide?.ankle&&preparing&&!preparing.hip&&preparing!==camStub&&preparing!==tofStub&&preparing!==imuStub){
      const {id,pin,loose,destination}=preparing
      const to32=guide.id==='leadTo32'
      const label=to32?'32 号偏航舵机':id===33?'HAT J14':'颈部 31 号'
@@ -1117,6 +1121,10 @@ async function buildWires(){
    }
    finish32=guide?.id==='face'&&i===2&&guide.offset===3
    preparing=guide?.id==='cameraLead'?camStub:guide?.id==='imuLead'?imuStub:guide?.id==='tofLead'?tofStub:reserves[guide?.id];finishHat=guide?.id==='face'&&i===2&&guide.offset===5;joining=guide?.id===''&&i===2&&guide.offset===2
+   if(guide?.id==='body'&&i<2&&guide.offset===1){
+     const num=i===0?10:20,port=leads[i][1][0]
+     preparing={hip:true,id:num,port,loose:socket(hipTip(V,port,num),new V(0,0,1))}
+   }
    if(threading)preparing=null
    tab=i;route=wireRoutes[i];n=0;offset=0
    if(guide){
@@ -1254,6 +1262,7 @@ const bolts=course.value==='bolts'
  const labels=skate?[skatePrefix+'滑轮连接件','前轮 TPU 轮胎','前轮外侧轴承','前轮内侧轴承','安装前轮总成','后轮 TPU 轮胎','后轮外侧轴承','后轮内侧轴承','安装后轮总成']:kit?steps3.map(label):bolts?[1,4,2,3].map(i=>'螺丝 · 孔位 '+i):motors?ids.map(id=>'ID '+id+' · '+joint(id)):side?['踝部轴承','脚板','脚底垫']:['右大腿','右脚与小腿预装','右小腿及脚总成','左大腿','左脚与小腿预装','左小腿及脚总成','颈部','头部','机身外壳','NP-F550 电池']
  const tips=skate?['将弧形槽对准底板中央开窗，再对齐沉孔与底板螺孔。','以 TPU 轮胎为基件，将轮心对准前轴。','将第一颗轴承装在轮胎外侧，形成轮毂。','将第二颗轴承装在轮胎另一侧，两颗轴承夹住轮心。','两颗轴承已分别装在 TPU 轮胎两侧。现在把完整轮子直接卡入轮叉，不需要独立连杆。','以 TPU 轮胎为基件，将轮心对准后轴。','将第一颗轴承装在轮胎外侧。','将第二颗轴承装在轮胎另一侧，完成双侧轮毂。','将带双侧轮毂的后轮总成直接卡入轮叉。']:kit?steps3.map(g=>notes[g.mesh]||(g.mesh==='xl330'?'观察输出轴朝向，对准关节中心。':g.mesh.includes('bearing')?'对齐轴孔，注意观察轴承所在的一侧。':'拖到对应轮廓。旋转视角观察连接面。')):bolts?['从左上角开始。','移到对角的右下孔。','回到右上孔。','将最后一颗放在左下孔。'].map(t=>t+' 四孔板为示意，孔号以初始视角为准。'):motors?ids.map(id=>'将 '+id+' 号舵机放到'+(id<20?'右腿':id<30?'左腿':'头颈')+'的'+joint(id)+'位置。'+(hd?'HD-1910 · 输出轴对位':'HD-1910 加载失败，显示 XL330 占位件。')):side?['辨认圆环状轴承，找到踝架侧面的轴孔。','将脚板与踝架下方的轮廓重合。','对齐脚板底部边缘，观察脚底垫的朝向。']:['将右大腿的髋部接到机身右侧。','将右脚装到小腿下端的 14 号踝舵机上。','将小腿和右脚整体接到 13 号膝舵机。','将左大腿的髋部接到机身左侧。','将左脚装到小腿下端的 24 号踝舵机上。','将小腿和左脚整体接到 23 号膝舵机。','将颈部底端对准躯干上方。','观察颈部上方的头部连接点。','先装好两侧外壳，电池留到最后。','对准正负极触点装入电池。无需插线，装好后可选择模拟上电。']
  if(course.value==='body'){
+   for(const [i,row] of steps3.entries())if(/^(left|right)_shell$/.test(row.mesh))tips[i]='确认两侧髋舵机都已连接 HUB，给 11、21 号的预留线从下方引出，合壳时避开线束。'
    tips[0]='先将 20 号髋偏航舵机对准躯干基座并固定。'
    tips[1]='固定另一侧的 10 号髋偏航舵机，确认两颗舵机都已就位。'
    tips[2]='两颗舵机固定后，将第一颗轴承对准青色圆形安装位。'
@@ -1305,6 +1314,7 @@ const bolts=course.value==='bolts'
    else if(id)at=total
    return {id,at,tab,offset,count:length,title,start}
  })
+ const hubStep=steps3.findIndex(row=>row.mesh==='hub')+1
  const imuIndex=steps3.findIndex(row=>row.mesh==='imu')
  if(id==='body'&&wired(id)>=1)saveWired('imuLead',1)
  const ankleID=legLesson?motor(steps3[shinMotor]):0
@@ -1834,6 +1844,7 @@ if(!course.value||motors){
  $('#spread').oninput=spread
  $('#toggle').onclick=()=>{
    exploring=!exploring
+   showHipLines()
    showSpeakerPair()
    showCameraRibbon()
    detail=null
@@ -1851,6 +1862,7 @@ if(!course.value||motors){
  let n=0,drag=null,preview=0
  const key=progressKey(course.value)
  n=readProgress(course.value,total)
+ if(id==='body'&&n>hubStep&&wired(id)<wireTotal(id))n=hubStep
  if(legLesson&&n===total&&wired(id)<3)n=shinLink+1
  // banana_pcb 0.2: the + end is board-local -X, mapped to trunk -Y.
  const namePins=groups.map((group,i)=>{
@@ -2369,6 +2381,38 @@ if(!course.value||motors){
    }
    servo.add(ankleLines.get(mode))
  }
+ const hipLines=[]
+ function showHipLines(){
+   if(id!=='body')return
+   const progress=wired(id)
+   if(!hipLines.length&&n>=hubStep&&progress>=3){
+     const hub=groups[hubStep-1].children[0].position
+     for(const [i,num] of [10,20].entries()){
+       const g=steps3.find(row=>row.mesh==='xl330'&&motor(row)===num)
+       const frame=matrix(g).premultiply(frames[g.body]).multiply(adapter)
+       const normal=new V(0,0,-1).transformDirection(frame)
+       const socket=hub.clone().add(hubOffset(V,i?'left':'right'))
+       const [input,output]=[-.0066,.0066].map(x=>new V(x,-.009,-.0205).applyMatrix4(frame))
+         .sort((a,b)=>a.distanceToSquared(socket)-b.distanceToSquared(socket))
+       const loose=hipTip(V,{p:output,normal},num)
+       const exit=output.clone().addScaledVector(normal,.006)
+       const paths=[
+         [socket,socket.clone().add(new V(0,0,-.002)),input.clone().addScaledVector(normal,.004),input],
+         [output,exit,exit.clone().lerp(loose,.45).addScaledVector(normal,.002),loose]
+       ]
+       paths.forEach((points,k)=>{
+         const line=new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),40,.00078,8,false),
+           new T.MeshStandardMaterial({color:0xff9626}))
+         if(k){
+           const tip=new T.Mesh(new T.BoxGeometry(.005,.003,.003),new T.MeshStandardMaterial({color:0xffc343}))
+           tip.position.copy(loose);line.add(tip)
+         }
+         scene.add(line);hipLines.push({line,at:3+i+2*k})
+       })
+     }
+   }
+   for(const {line,at} of hipLines)line.visible=!exploring&&n>=hubStep&&progress>=at
+ }
  function showImuLead(){
    if(id!=='body')return
    const root=groups[imuIndex].children[0]
@@ -2398,6 +2442,7 @@ if(!course.value||motors){
  function refresh(){
    showAnkleLine()
    showImuLead()
+   showHipLines()
    showTofLead()
    showSpeakerPair()
    showCameraRibbon()
@@ -2596,6 +2641,7 @@ if(!course.value||motors){
  $('#undo').onclick=()=>{
    if(legLesson&&n===shinMotor+1&&wired(ankleKey)===2)saveWired(ankleKey,1)
    else if(legLesson&&n===shinMotor&&wired(ankleKey))saveWired(ankleKey,0)
+   else if(id==='body'&&n===hubStep&&wired(id)>0)saveWired(id,wired(id)-1)
    else if(id==='body'&&n===imuIndex&&imuReady())saveWired('imuLead',0)
    else if(id==='face'&&n===cameraIndex&&wired('cameraLead'))saveWired('cameraLead',0)
    else if(id==='face'&&n===tofStep&&tofReady())saveWired('tofLead',0)
