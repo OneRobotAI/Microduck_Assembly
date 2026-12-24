@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　53</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　54</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -591,6 +591,13 @@ function alignBoards(hat,cpu,geoms,matrix,frames,T){
      hat.applyMatrix4(mountFrame)
      cpu.applyMatrix4(mountFrame.clone().multiply(new T.Matrix4().makeTranslation(-.0035,-.0265,-.0086)))
 }
+function speakerTerminal(V,hatFrame){
+ return {
+   p:new V(.0368-.029,-.0227+.0115,.0091+.004).applyMatrix4(hatFrame),
+   normal:new V(0,0,1).transformDirection(hatFrame),
+   axis:new V(1,0,0).transformDirection(hatFrame)
+ }
+}
 async function buildWires(){
  const {T,OrbitControls,model,data,hd,load}=await loadRig(false,true)
  const {V,frames,geometry,matrix,servoModel,adapter}=rigParts(T,model,data,hd)
@@ -674,8 +681,9 @@ async function buildWires(){
  const csi=socket(new V(.0615-.029,-.014+.0115,-.008+.004).applyMatrix4(hatFrame),
    new V(1,0,0).transformDirection(hatFrame))
  // Green J1 screw terminal, relative to the HAT stack origin.
- const j1=socket(new V(.0368-.029,-.0227+.0115,.0091+.004).applyMatrix4(hatFrame),new V(0,0,1).transformDirection(hatFrame))
- const j1Axis=new V(1,0,0).transformDirection(hatFrame)
+ const speakerJ1=speakerTerminal(V,hatFrame)
+ const j1=socket(speakerJ1.p,speakerJ1.normal)
+ const j1Axis=speakerJ1.axis
  const j14=socket(new V(.0041-.029,-.0149+.0115,.0067+.004).applyMatrix4(hatFrame),new V(0,0,1).transformDirection(hatFrame))
  function addHousing(port,w,h,d,owner){
    const obj=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:0xf8f4eb}))
@@ -1686,6 +1694,7 @@ if(!course.value||motors){
  $('#spread').oninput=spread
  $('#toggle').onclick=()=>{
    exploring=!exploring
+   showSpeakerPair()
    detail=null
    $('#toggle').textContent=exploring?'返回拼装':'查看爆炸图'
    $('#tools').hidden=!exploring
@@ -2084,6 +2093,32 @@ if(!course.value||motors){
    }
    if(!jumper.parent)servo.add(jumper)
  }
+ let speakerPair
+ function showSpeakerPair(){
+   if(id!=='face')return
+   const index=steps3.findIndex(g=>g.mesh==='speaker')
+   const connected=!exploring&&index>=0&&n>index&&wired(id)>=wireTotal(id)
+   if(speakerPair){speakerPair.visible=connected;return}
+   if(!connected)return
+   const hat=steps3.find(g=>g.mesh==='elec_rpi_robot_hat_pcb')
+   const frame=matrix(hat).premultiply(frames[hat.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+   const terminal=speakerTerminal(V,frame)
+   const speaker=steps3[index]
+   const panel=matrix(speaker).premultiply(frames[speaker.body]).multiply(new T.Matrix4().makeRotationY(Math.PI/2))
+   const up=new V(0,0,1).transformDirection(panel)
+   speakerPair=new T.Group()
+   scene.add(speakerPair)
+   for(const sign of [-1,1]){
+     const pad=new V(.0145,sign*.0025,.00342).applyMatrix4(panel)
+     const hole=terminal.p.clone().addScaledVector(terminal.axis,sign*.00127)
+     const exit=pad.clone().addScaledVector(up,.004)
+     const entry=hole.clone().addScaledVector(terminal.normal,.006)
+     const bend=exit.clone().lerp(entry,.5).addScaledVector(up,.003)
+     const path=new T.CatmullRomCurve3([pad,exit,bend,entry,hole])
+     speakerPair.add(new T.Mesh(new T.TubeGeometry(path,56,.00058,10,false),
+       new T.MeshStandardMaterial({color:sign<0?0x232a33:0xe63524,roughness:.55})))
+   }
+ }
  const tofCables=new Map()
  function showTofLead(){
    if(id!=='face'||!tofStep)return
@@ -2168,6 +2203,7 @@ if(!course.value||motors){
    showAnkleLine()
    showImuLead()
    showTofLead()
+   showSpeakerPair()
    showJumper(34);showJumper(34,true);showJumper(33)
    clearTimeout(preview);drag=null;orbit.enabled=true
    if(n!==total)powered=false
