@@ -228,7 +228,7 @@ function readProgress(id,total){
  }catch{}
  return 0
 }
-const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,skateRight:5,skateLeft:5,motors:15,bolts:4}
+const lessonSizes={'':10,face:16,body:12,collar:5,rightLeg:13,leftLeg:13,right:3,left:3,skateRight:9,skateLeft:9,motors:15,bolts:4}
 const menu=[...course.options].map(option=>({option,name:option.textContent,id:option.value}))
 // Mechanical milestone, wiring lesson, first connection, count, caption.
 const assemblyWires={
@@ -1093,6 +1093,7 @@ const bolts=course.value==='bolts'
    tips[steps3.length-1]='腿部舵机线已接好。整理线束，避开两个安装孔，最后固定三角挡板。'
  }
  const total=labels.length
+ if(skate)lessonSizes.skateLeft=lessonSizes.skateRight=total
  let powered=false
  $('aside nav').insertAdjacentHTML('beforeend','<button id="wireLeg" hidden>开始接线练习</button><button id="power" hidden>模拟上电</button>')
  const id=course.value
