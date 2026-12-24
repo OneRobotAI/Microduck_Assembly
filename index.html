@@ -69,7 +69,7 @@ main.studio section{min-width:0}
 #wireLeg{background:#ffbf25;font-weight:bold}
 #lab.wide:has(#diagram:not([hidden])){width:min(97vw,1600px)}
 </style>
-<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　48</small>
+<header><i>MD</i><b>Microduck</b> / 拼装工作室 <small>ASSEMBLY STUDIO　49</small>
 <span id="summary" role="status"></span><select aria-label="选择课程" id="course"><option value="">整机拼装</option><option value="face">头部与感知</option><option value="body">机身与供电</option><option value="collar">颈部机构</option><option value="right">右脚零件</option><option value="left">左脚零件</option><option value="skateRight">右脚轮滑</option><option value="skateLeft">左脚轮滑</option><option value="rightLeg">右腿机构</option><option value="leftLeg">左腿机构</option><option value="motors">舵机定位</option><option value="bolts">螺丝对位</option></select><button id="openLab">接线与螺丝</button><button style="color:#192733" id="switch">二维练习</button></header>
 <dialog id="lab">
 <footer><b>装配练习</b><button id="closeLab">关闭 ×</button></footer>
@@ -799,7 +799,7 @@ async function buildWires(){
    return {x:(1+p.x)*w/2,y:(1-p.y)*h/2}
  }
  function terminal(port){
-   return {...screen(port.p),tail:screen(port.tail),port}
+   return {...screen(port.p),tail:screen(port.tail)}
  }
  function ends(k){
    if(threading)return [terminal(threading.port),terminal(socket(threading.center,threading.normal))]
@@ -828,54 +828,9 @@ async function buildWires(){
    }
  }
  const near=()=>drag&&Math.hypot(drag.x-target.x,drag.y-target.y)<=(target.tail?17:25)
- const connectors=[]
- let used=0
- const servoPorts=new Set([...sockets.values()].flat())
- function connector(p,free=false){
-   if(!p.port){
-     ctx.save();ctx.translate(p.x,p.y)
-     ctx.fillStyle=free?'#ffbf26':'#fff6df';ctx.strokeStyle='#254258';ctx.lineWidth=1.5
-     ctx.beginPath();ctx.roundRect(-9,-6,18,12,2);ctx.fill();ctx.stroke()
-     ctx.fillStyle='#405366'
-     for(const x of [-5,0,5])ctx.fillRect(x-1,-3,2,6)
-     ctx.restore();return
-   }
-   const port=p.port
-   let root=connectors[used++]
-   if(!root){
-     root=new T.Group()
-     const block=(w,h,d,y,z,color)=>{
-       const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color}))
-       m.position.set(0,y,z);root.add(m)
-     }
-     block(.0037,.0063,.0031,0,0,0xfff2d8)
-     block(.003,.0056,.00035,0,.0016,0x344555)
-     for(const [i,color] of [0x252936,0xe54530,0xffae24].entries())
-       block(.001,.001,.0017,(i-1)*.00165,.0025,color)
-     scene.add(root);connectors.push(root)
-   }
-   root.visible=true
-   root.children[0].material.color.setHex(free?0xffba21:0xfff2d8)
-   root.position.copy(port.p).addScaledVector(port.normal,.00085)
-   root.quaternion.setFromUnitVectors(new V(0,0,1),port.normal)
-   if(servoPorts.has(port)){
-     for(const [id,pair] of sockets)if(pair.includes(port)){
-       root.quaternion.setFromRotationMatrix(servoFrames.get(id).clone().multiply(adapter)).normalize()
-       root.rotateY(Math.PI);break
-     }
-   }
-   const exit=screen(root.position.clone().addScaledVector(port.normal,.0033))
-   p.x=exit.x;p.y=exit.y
- }
  function draw(){
    if(!w||!lab.open||!canvas.clientWidth)return
-   used=0
-   ctx.clearRect(0,0,w,h)
-   drawLines()
-   for(let i=used;i<connectors.length;i++)connectors[i].visible=false
-   renderer.render(scene,camera)
- }
- function drawLines(){
+   renderer.render(scene,camera);ctx.clearRect(0,0,w,h)
    if(ankleFinish&&n>=2){
      cable(terminal(leads[tab][4][1]),terminal(socket(finishSlot.exit,finishSlot.normal)),'#ffae32')
    }
@@ -885,21 +840,18 @@ async function buildWires(){
        if(preparing&&key!=='lead34')continue
        if(key==='leadTo32'){
          if(finish32)continue
-         const start=terminal(r.port),end=terminal(r.destination)
-         connector(start);connector(end);cable(start,end,'#ffae32')
+         cable(terminal(r.port),terminal(r.destination),'#ffae32')
          continue
        }
        const tip=terminal(r.loose)
-       const start=terminal(r.port)
-       connector(start);connector(tip,true);cable(start,tip,'#ffae32')
+       cable(terminal(r.port),tip,'#ffae32')
+       circle(tip,5,'#ffbf26')
      }
    }
    for(let k=0;k<n;k++){
      const [p,q]=ends(k)
-     if(!(ankleFinish&&k===2))connector(p,!!preparing)
-     if(!threading)connector(q)
      cable(p,q,tab===5?'#ff6557':tab===4?'#4cc9e8':'#ffae32')
-     if(threading)circle(q,5,'#008574')
+     circle(p,5,'#008574');circle(q,5,'#008574')
    }
    handle=null
    if(!route[n])return
@@ -934,7 +886,6 @@ async function buildWires(){
      if(Math.hypot(tip.x-dst.x,tip.y-dst.y)>52&&tip.x>20&&tip.x<w-20&&tip.y>20&&tip.y<h-20)handle=tip
    }
    const plug=near()?target:drag||handle
-   if(src.port&&!preparing&&!threading&&!(ankleFinish&&n===2))connector(src)
    cable(src,plug,'#ffbb35')
    circle(target,dst.tail?14:19,near()?'#21c581':'#96eee7aa','#00796f')
    circle(target,dst.tail?5:9,'#0a514e')
